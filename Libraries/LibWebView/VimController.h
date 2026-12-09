@@ -56,8 +56,12 @@ struct VimKeyResult {
 
 // Pure mode and key logic for vim keybindings. It performs no IPC; the owner forwards a key to the page based on the
 // returned disposition and executes the returned commands.
+// NB: A key leaves hint mode with CancelHints or ActivateHint, but did_focus_editable_by_user() and reset() leave it with
+//     neither. The owner hides the hints on any change away from VimMode::Hint that on_mode_change reports.
 class VimController {
 public:
+    AK_ALLOC_WITH_KMALLOC;
+
     VimMode mode() const { return m_mode; }
 
     VimKeyResult handle_key_event(Web::KeyEvent const&);
@@ -93,6 +97,7 @@ private:
     VimHintAction m_hint_action { VimHintAction::Activate };
 
     // Key codes whose keydown we swallowed, so the matching keyup is swallowed too.
+    // NB: reset() keeps these, since a key that navigates or focuses is still held down when the mode resets.
     HashTable<u64> m_swallowed_keys;
 };
 

@@ -1,0 +1,331 @@
+/*
+ * Copyright (c) 2026-present, the Ladybird developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
+#include "HeadlessTest.h"
+#include "PageServer.h"
+#include <AK/LexicalPath.h>
+#include <AK/String.h>
+#include <AK/Utf16String.h>
+#include <LibCore/EventLoop.h>
+#include <LibCore/Timer.h>
+#include <LibGfx/SystemTheme.h>
+#include <LibTest/TestCase.h>
+#include <LibWebCommon/Page/InputEvent.h>
+#include <LibWebCommon/UIEvents/KeyCode.h>
+#include <LibWebCommon/UIEvents/MouseButton.h>
+#include <LibWebView/Application.h>
+#include <LibWebView/HeadlessWebView.h>
+#include <LibWebView/Utilities.h>
+#include <LibWebView/VimController.h>
+
+// With vim keybindings on, the browser owns every key in normal mode: the page sees no keydown, keyup or input, even
+// with a field focused. Only the user enters insert mode, by clicking into a field or pressing i. A page focusing a
+// field leaves the mode alone, but blurring it, or a new top-level load, returns to normal mode. And with the setting
+// off, or the site turned off, the page gets every key as before.
+
+namespace {
+
+// The page titles itself with the events it saw and the field's value after each key event or input, and on focus.
+#define VIM_KEY_GATE_PAGE(autofocus) \
+    "<!DOCTYPE html>" \
+    "<input id=\"field\" " autofocus " style=\"position:fixed;left:0;top:0;width:400px;height:100px\">" \
+    "<script>" \
+    "const log = [];" \
+    "function report() { document.title = log.join(\" \") + \"|\" + field.value; }" \
+    "for (const type of [\"keydown\", \"keyup\", \"input\"])" \
+    "    addEventListener(type, () => { log.push(type); report(); }, true);" \
+    "field.addEventListener(\"focus\", () => { document.title = \"focused\"; });" \
+    "function probe(n) { document.title = n + \"|\" + log.join(\" \") + \"|\" + field.value; }" \
+    "</script>"
+
+constexpr auto autofocus_page = VIM_KEY_GATE_PAGE("autofocus") ""sv;
+constexpr auto plain_page = VIM_KEY_GATE_PAGE("") ""sv;
+
+#undef VIM_KEY_GATE_PAGE
+
+void spin_until(StringView what, Function<bool()> condition)
+{
+    auto deadline = Core::Timer::create_single_shot(AK::Duration::from_seconds(30), [] { });
+    deadline->start();
+    Core::EventLoop::current().spin_until([&] { return condition() || !deadline->is_active(); });
+    if (!condition()) {
+        warnln("FAIL: {} did not happen within 30 seconds", what);
+        VERIFY_NOT_REACHED();
+    }
+}
+
+class TestFixture {
+public:
+    enum class Vim : u8 {
+        Off,
+        On,
+    };
+
+    TestFixture(StringView name, Vim vim)
+        : m_environment(name)
+        , m_application(MUST(m_environment.create_application()))
+        , m_server([](StringView path) { return Test::PageResponse { .body = path == "/autofocus"sv ? autofocus_page : plain_page }; })
+    {
+        WebView::Application::settings().set_vim_keybindings_enabled(vim == Vim::On);
+
+        auto theme = MUST(Gfx::load_system_theme(LexicalPath::join(WebView::s_ladybird_resource_root, "themes"sv, "Default.ini"sv).string()));
+        m_view = WebView::HeadlessWebView::create(move(theme), { 800, 600 });
+        m_view->on_title_change = [this](Utf16String const& title) { m_title = title.to_utf8(); };
+    }
+
+    WebView::HeadlessWebView& view() { return *m_view; }
+
+    URL::URL url(StringView path) const { return m_server.url("127.0.0.1"sv, path); }
+
+    void load(StringView path)
+    {
+        auto url = this->url(path);
+        IGNORE_USE_IN_ESCAPING_LAMBDA bool loaded = false;
+        m_view->on_load_finish = [&](URL::URL const& loaded_url) { loaded |= loaded_url == url; };
+        m_view->load_from_browser_ui(url);
+        spin_until("the page load"sv, [&] { return loaded; });
+        m_view->on_load_finish = nullptr;
+    }
+
+    void wait_for_title(StringView expected)
+    {
+        spin_until(ByteString::formatted("the title '{}'", expected), [&] { return m_title == expected; });
+    }
+
+    // The events the page has seen and the field's value, once every input before the probe has reached the page.
+    String probe()
+    {
+        auto n = ++m_probes;
+        m_view->run_javascript(MUST(String::formatted("probe({})", n)));
+        auto prefix = MUST(String::formatted("{}|", n));
+        spin_until("the probe"sv, [&] { return m_title.starts_with_bytes(prefix.bytes_as_string_view()); });
+        return MUST(m_title.substring_from_byte_offset(prefix.bytes().size()));
+    }
+
+private:
+    Test::HeadlessTestEnvironment m_environment;
+    NonnullOwnPtr<Test::HeadlessApplication> m_application;
+    Test::PageServer m_server;
+    OwnPtr<WebView::HeadlessWebView> m_view;
+    String m_title;
+    u32 m_probes { 0 };
+};
+
+void send_key(WebView::ViewImplementation& view, Web::KeyEvent::Type type, Web::UIEvents::KeyCode key, u32 code_point, bool repeat = false)
+{
+    view.enqueue_input_event(Web::KeyEvent {
+        .type = type,
+        .key = key,
+        .code_point = code_point,
+        .repeat = repeat,
+        .should_insert_text = type == Web::KeyEvent::Type::KeyDown && code_point != 0,
+    });
+}
+
+void press_key(WebView::ViewImplementation& view, Web::UIEvents::KeyCode key, u32 code_point)
+{
+    send_key(view, Web::KeyEvent::Type::KeyDown, key, code_point);
+    send_key(view, Web::KeyEvent::Type::KeyUp, key, code_point);
+}
+
+void press_escape(WebView::ViewImplementation& view)
+{
+    press_key(view, Web::UIEvents::KeyCode::Key_Escape, 0);
+}
+
+void click_field(WebView::ViewImplementation& view)
+{
+    Web::DevicePixelPoint position { 100, 50 };
+    view.enqueue_input_event(Web::MouseEvent {
+        .type = Web::MouseEvent::Type::MouseDown,
+        .position = position,
+        .screen_position = position,
+        .button = Web::UIEvents::MouseButton::Primary,
+        .buttons = Web::UIEvents::MouseButton::Primary,
+        .click_count = 1,
+        .browser_data = nullptr,
+    });
+    view.enqueue_input_event(Web::MouseEvent {
+        .type = Web::MouseEvent::Type::MouseUp,
+        .position = position,
+        .screen_position = position,
+        .button = Web::UIEvents::MouseButton::Primary,
+        .click_count = 1,
+        .browser_data = nullptr,
+    });
+}
+
+void wait_for_mode(WebView::ViewImplementation& view, WebView::VimMode mode)
+{
+    spin_until("the vim mode change"sv, [&] { return view.vim_mode() == mode; });
+}
+
+void expect_probe(TestFixture& fixture, StringView expected)
+{
+    auto result = fixture.probe();
+    if (result != expected) {
+        warnln("FAIL: the page reported '{}', expected '{}'", result, expected);
+        VERIFY_NOT_REACHED();
+    }
+}
+
+}
+
+TEST_CASE(autofocus_page_gets_no_keys)
+{
+    TestFixture fixture { "TestVimKeyGateAutofocus"sv, TestFixture::Vim::On };
+    auto& view = fixture.view();
+    fixture.load("/autofocus"sv);
+    fixture.wait_for_title("focused"sv);
+    EXPECT(view.vim_active());
+    EXPECT(view.vim_mode() == WebView::VimMode::Normal);
+
+    press_key(view, Web::UIEvents::KeyCode::Key_A, 'a');
+    press_key(view, Web::UIEvents::KeyCode::Key_J, 'j');
+    send_key(view, Web::KeyEvent::Type::KeyDown, Web::UIEvents::KeyCode::Key_J, 'j');
+    send_key(view, Web::KeyEvent::Type::KeyDown, Web::UIEvents::KeyCode::Key_J, 'j', true);
+    send_key(view, Web::KeyEvent::Type::KeyUp, Web::UIEvents::KeyCode::Key_J, 'j');
+    press_escape(view);
+
+    EXPECT(view.vim_mode() == WebView::VimMode::Normal);
+    expect_probe(fixture, "|"sv);
+}
+
+TEST_CASE(click_into_input_enters_insert_and_page_gets_keys)
+{
+    TestFixture fixture { "TestVimKeyGateClick"sv, TestFixture::Vim::On };
+    auto& view = fixture.view();
+    fixture.load("/plain"sv);
+
+    click_field(view);
+    wait_for_mode(view, WebView::VimMode::Insert);
+
+    press_key(view, Web::UIEvents::KeyCode::Key_A, 'a');
+    press_key(view, Web::UIEvents::KeyCode::Key_B, 'b');
+    fixture.wait_for_title("keydown input keyup keydown input keyup|ab"sv);
+}
+
+TEST_CASE(escape_returns_to_normal_and_is_not_delivered)
+{
+    TestFixture fixture { "TestVimKeyGateEscape"sv, TestFixture::Vim::On };
+    auto& view = fixture.view();
+    fixture.load("/plain"sv);
+
+    click_field(view);
+    wait_for_mode(view, WebView::VimMode::Insert);
+    press_key(view, Web::UIEvents::KeyCode::Key_A, 'a');
+    fixture.wait_for_title("keydown input keyup|a"sv);
+
+    // The gate decides as the key comes in, so the mode changes at once.
+    press_escape(view);
+    EXPECT(view.vim_mode() == WebView::VimMode::Normal);
+
+    press_key(view, Web::UIEvents::KeyCode::Key_B, 'b');
+    expect_probe(fixture, "keydown input keyup|a"sv);
+}
+
+TEST_CASE(keyup_after_i_not_delivered)
+{
+    TestFixture fixture { "TestVimKeyGateKeyUpAfterI"sv, TestFixture::Vim::On };
+    auto& view = fixture.view();
+    fixture.load("/autofocus"sv);
+    fixture.wait_for_title("focused"sv);
+
+    // The press of i enters insert mode, and its release, which comes in insert mode, still doesn't reach the page.
+    send_key(view, Web::KeyEvent::Type::KeyDown, Web::UIEvents::KeyCode::Key_I, 'i');
+    EXPECT(view.vim_mode() == WebView::VimMode::Insert);
+    send_key(view, Web::KeyEvent::Type::KeyUp, Web::UIEvents::KeyCode::Key_I, 'i');
+
+    press_key(view, Web::UIEvents::KeyCode::Key_A, 'a');
+    fixture.wait_for_title("keydown input keyup|a"sv);
+}
+
+TEST_CASE(script_blur_returns_to_normal)
+{
+    TestFixture fixture { "TestVimKeyGateScriptBlur"sv, TestFixture::Vim::On };
+    auto& view = fixture.view();
+    fixture.load("/plain"sv);
+
+    click_field(view);
+    wait_for_mode(view, WebView::VimMode::Insert);
+
+    view.run_javascript("field.blur()"_string);
+    wait_for_mode(view, WebView::VimMode::Normal);
+
+    press_key(view, Web::UIEvents::KeyCode::Key_A, 'a');
+    expect_probe(fixture, "|"sv);
+}
+
+TEST_CASE(script_focus_does_not_enter_insert)
+{
+    TestFixture fixture { "TestVimKeyGateScriptFocus"sv, TestFixture::Vim::On };
+    auto& view = fixture.view();
+    fixture.load("/plain"sv);
+
+    view.run_javascript("field.focus()"_string);
+    fixture.wait_for_title("focused"sv);
+    // WebContent reports focus changes before it handles the probe, so a report of focus by the user would be in.
+    expect_probe(fixture, "|"sv);
+    EXPECT(view.vim_mode() == WebView::VimMode::Normal);
+
+    press_key(view, Web::UIEvents::KeyCode::Key_A, 'a');
+    expect_probe(fixture, "|"sv);
+}
+
+TEST_CASE(ime_commit_dropped_in_normal_mode)
+{
+    TestFixture fixture { "TestVimKeyGateInputMethod"sv, TestFixture::Vim::On };
+    auto& view = fixture.view();
+    fixture.load("/autofocus"sv);
+    fixture.wait_for_title("focused"sv);
+
+    view.set_marked_text_from_input_method("¨"_utf16);
+    view.commit_text_from_input_method("¨"_utf16);
+    expect_probe(fixture, "|"sv);
+}
+
+TEST_CASE(disabled_site_passes_keys)
+{
+    TestFixture fixture { "TestVimKeyGateDisabledSite"sv, TestFixture::Vim::On };
+    MUST(WebView::Application::settings().set_vim_keybindings_enabled_for_site("127.0.0.1"sv, false));
+    auto& view = fixture.view();
+    fixture.load("/autofocus"sv);
+    fixture.wait_for_title("focused"sv);
+    EXPECT(!view.vim_active());
+
+    press_key(view, Web::UIEvents::KeyCode::Key_A, 'a');
+    fixture.wait_for_title("keydown input keyup|a"sv);
+}
+
+TEST_CASE(setting_off_passes_keys)
+{
+    TestFixture fixture { "TestVimKeyGateSettingOff"sv, TestFixture::Vim::Off };
+    auto& view = fixture.view();
+    fixture.load("/autofocus"sv);
+    fixture.wait_for_title("focused"sv);
+    EXPECT(!view.vim_active());
+
+    press_key(view, Web::UIEvents::KeyCode::Key_A, 'a');
+    fixture.wait_for_title("keydown input keyup|a"sv);
+}
+
+TEST_CASE(navigation_resets_to_normal)
+{
+    TestFixture fixture { "TestVimKeyGateNavigation"sv, TestFixture::Vim::On };
+    auto& view = fixture.view();
+    fixture.load("/plain"sv);
+
+    click_field(view);
+    wait_for_mode(view, WebView::VimMode::Insert);
+
+    // The page being left reports no blur of its field, yet the new page starts in normal mode.
+    fixture.load("/autofocus"sv);
+    EXPECT(view.vim_mode() == WebView::VimMode::Normal);
+    fixture.wait_for_title("focused"sv);
+
+    press_key(view, Web::UIEvents::KeyCode::Key_A, 'a');
+    expect_probe(fixture, "|"sv);
+}

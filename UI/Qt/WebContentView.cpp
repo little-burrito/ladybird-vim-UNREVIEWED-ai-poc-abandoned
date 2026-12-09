@@ -810,7 +810,8 @@ void WebContentView::keyPressEvent(QKeyEvent* event)
         return;
     }
 
-    if (event->key() == Qt::Key_Escape && event->modifiers() == Qt::NoModifier && is_loading()) {
+    // NB: With vim keybindings, Hub decides what Escape does, which leaves insert mode before it stops a load.
+    if (event->key() == Qt::Key_Escape && event->modifiers() == Qt::NoModifier && is_loading() && !vim_active()) {
         stop_loading();
         event->accept();
         return;

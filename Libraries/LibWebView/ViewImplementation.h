@@ -88,6 +88,7 @@
 #include <LibWebView/SpellChecker.h>
 #include <LibWebView/TabIndicators.h>
 #include <LibWebView/TabPerformanceStats.h>
+#include <LibWebView/VimController.h>
 #include <LibWebView/WebContentClient.h>
 #include <LibWebView/WebContentPage.h>
 #include <LibWebView/WebDriverSessionConfig.h>
@@ -623,6 +624,11 @@ public:
     void commit_text_from_input_method(Utf16String const& text, i32 replacement_start = 0, i32 replacement_length = 0);
     void unmark_text_from_input_method();
     InputMethodState const& input_method_state() const { return m_input_method_state; }
+
+    // Whether vim keybindings own the keys of this view: they are enabled, and not turned off for the http(s) site the
+    // view shows. A page without such a site follows the global setting alone.
+    bool vim_active() const;
+    VimMode vim_mode() const { return m_vim_controller->mode(); }
     void set_input_method_state(Badge<WebContentPage>, InputMethodState);
 
     Web::HTML::MuteState page_mute_state() const { return m_mute_state; }
@@ -866,6 +872,9 @@ public:
     // An editable element lost focus, or the user focused one with the pointer or the keyboard.
     void did_change_editable_focus(bool blurred_editable, bool focused_editable_by_user);
 
+    // Carries out a command of the vim keybindings.
+    virtual void did_execute_vim_command(VimCommand const&);
+
     // Something the UI shows about this view may have changed, like whether it can undo or show its source.
     virtual void did_change_state() { }
 
@@ -1050,6 +1059,7 @@ protected:
     virtual void permission_settings_changed(Web::Permissions::PermissionName name) override;
     virtual void global_privacy_control_changed() override;
     virtual void config_variable_changed(ConfigVariableID) override;
+    virtual void vim_keybindings_settings_changed() override;
 
     void send_context_menu_request(ContextMenuRequest, Gfx::IntPoint content_position);
     void handle_external_url(URL::URL, URL::Origin, bool has_transient_activation);
@@ -1352,6 +1362,9 @@ protected:
 
     // Most recent input-method state pushed by WebContent. Used for platform IME callbacks without a sync IPC.
     InputMethodState m_input_method_state;
+
+    bool vim_blocks_input_method_text() const;
+    NonnullOwnPtr<VimController> m_vim_controller { make<VimController>() };
 
     // https://w3c.github.io/pointerlock/
     // NB: The tab has one locked pointer, which the page of one of its documents holds. The view alone decides who holds

@@ -33,6 +33,7 @@
 #include <LibWebView/SessionHistory.h>
 #include <LibWebView/TabPerformanceStats.h>
 #include <LibWebView/UpdateCheck.h>
+#include <LibWebView/VimController.h>
 #include <LibWebCommon/Clipboard/SystemClipboard.h>
 #include <LibWebCommon/HTML/PreparedNavigationDescriptor.h>
 #include <LibWebView/Application.h>
@@ -251,6 +252,8 @@ struct Hub::ViewState {
     Gfx::Color page_background_color;
     Optional<URL::Origin> permission_origin;
     Vector<WebView::SitePermissionRow> site_permission_rows;
+    bool vim_active;
+    WebView::VimMode vim_mode;
 }
 
 // What the Hub tells the UI.

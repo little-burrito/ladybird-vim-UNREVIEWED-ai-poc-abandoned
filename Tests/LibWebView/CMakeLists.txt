@@ -224,6 +224,7 @@ if (NOT WIN32)
         TestTitleElementChanges.cpp
         TestUserActivation.cpp
         TestViewSource.cpp
+        TestVimKeyGate.cpp
         TestWebCompatReport.cpp
         TestWebContentRelaunchFailure.cpp
     )

@@ -147,6 +147,8 @@ ViewImplementation::ViewImplementation(IsPrivate is_private)
         if (on_tab_indicator_change)
             on_tab_indicator_change(indicator, visible);
     };
+
+    m_vim_controller->on_mode_change = [this](VimMode) { did_change_state(); };
 }
 
 ViewImplementation::~ViewImplementation()
@@ -1618,6 +1620,16 @@ void ViewImplementation::enqueue_input_event(Web::InputEvent event)
 
     if (m_has_picture_in_picture_controls && mouse_event && !mouse_event->pointer_data.ptr() && handle_picture_in_picture_controls_mouse_event(*mouse_event))
         return;
+
+    // With vim keybindings, the browser owns every key outside insert mode. A key it keeps never reaches the page, and
+    // neither does the release of a key whose press it kept.
+    if (key_event && vim_active()) {
+        auto result = m_vim_controller->handle_key_event(*key_event);
+        for (auto const& command : result.commands)
+            did_execute_vim_command(command);
+        if (result.disposition == VimKeyDisposition::Swallow)
+            return;
+    }
 
     if (key_event && key_event->type == Web::KeyEvent::Type::KeyDown)
         allow_text_replacement_request_for(key_event->key == Web::UIEvents::KeyCode::Key_Return ? '\n' : key_event->code_point);
@@ -3771,8 +3783,50 @@ void ViewImplementation::did_request_file_picker(Badge<WebContentPage>, WebConte
         on_request_file_picker(accepted_file_types, allow_multiple_files);
 }
 
-void ViewImplementation::did_change_editable_focus(bool, bool)
+// A page can always let the user out of insert mode, but only the user can enter it.
+void ViewImplementation::did_change_editable_focus(bool blurred_editable, bool focused_editable_by_user)
 {
+    if (!vim_active())
+        return;
+    if (blurred_editable)
+        m_vim_controller->did_blur_editable();
+    if (focused_editable_by_user)
+        m_vim_controller->did_focus_editable_by_user();
+}
+
+bool ViewImplementation::vim_active() const
+{
+    if (!Application::settings().vim_keybindings_enabled())
+        return false;
+    // NB: A page without a site, such as one of the browser's own pages or a file, follows the global setting alone,
+    //     as it has no site to turn the keybindings off for.
+    auto site = Web::content_blocking_site(url());
+    return !site.has_value() || Application::settings().vim_keybindings_enabled_for_site(*site);
+}
+
+void ViewImplementation::did_execute_vim_command(VimCommand const& command)
+{
+    switch (command.type) {
+    case VimCommand::Type::StopLoading:
+        if (is_loading())
+            stop_loading();
+        break;
+    // FIXME: Carry out scrolling and hints once WebContent and the compositor can do them for us.
+    case VimCommand::Type::ScrollDown:
+    case VimCommand::Type::ScrollUp:
+    case VimCommand::Type::StartHints:
+    case VimCommand::Type::ActivateHint:
+    case VimCommand::Type::CancelHints:
+    case VimCommand::Type::UpdateHintFilter:
+    case VimCommand::Type::ClearScrollTarget:
+        break;
+    }
+}
+
+void ViewImplementation::vim_keybindings_settings_changed()
+{
+    m_vim_controller->reset();
+    did_change_state();
 }
 
 void ViewImplementation::file_picker_closed(Vector<Web::HTML::SelectedFile> selected_files)
@@ -3823,14 +3877,25 @@ void ViewImplementation::paste_from_clipboard(Web::Clipboard::PasteMode paste_mo
     });
 }
 
+// Outside insert mode, the page gets no text from the input method. Empty marked text only ends a composition, which
+// may have begun in insert mode, so it still goes through.
+bool ViewImplementation::vim_blocks_input_method_text() const
+{
+    return vim_active() && !m_vim_controller->should_pass_input_method_commit();
+}
+
 void ViewImplementation::set_marked_text_from_input_method(Utf16String const& text)
 {
+    if (!text.is_empty() && vim_blocks_input_method_text())
+        return;
     auto& host = focused_navigable_host();
     host.async_set_marked_text_from_input_method(text);
 }
 
 void ViewImplementation::commit_text_from_input_method(Utf16String const& text, i32 replacement_start, i32 replacement_length)
 {
+    if (vim_blocks_input_method_text())
+        return;
     auto& host = focused_navigable_host();
     if (!text.is_empty())
         allow_text_replacement_request_for(text.utf16_view().code_unit_at(text.length_in_code_units() - 1));
@@ -4328,6 +4393,8 @@ void ViewImplementation::cancel_all_native_geolocation_requests()
 
 void ViewImplementation::did_start_navigation()
 {
+    // NB: The document being left sends no blur for a field the user was typing into.
+    m_vim_controller->reset();
     reset_blocked_resources();
     set_loading_state(true);
     dump_session_history("did-start-navigation"sv);
