@@ -106,6 +106,9 @@ static constexpr auto CONTENT_BLOCKER_LOCAL_LISTS_KEY = "localLists"sv;
 static constexpr auto CONTENT_BLOCKER_CUSTOM_FILTERS_KEY = "customFilters"sv;
 static constexpr auto CONTENT_BLOCKER_IDENTIFIER_KEY = "identifier"sv;
 static constexpr auto CONTENT_BLOCKER_URL_KEY = "url"sv;
+static constexpr auto VIM_KEYBINDINGS_KEY = "vimKeybindings"sv;
+static constexpr auto VIM_KEYBINDINGS_ENABLED_KEY = "enabled"sv;
+static constexpr auto VIM_KEYBINDINGS_DISABLED_SITES_KEY = "disabledSites"sv;
 static constexpr auto CONTENT_BLOCKER_NAME_KEY = "name"sv;
 static constexpr auto CONTENT_BLOCKER_ENABLED_KEY = "enabled"sv;
 
@@ -574,6 +577,20 @@ void Settings::load_from_json(JsonValue const& json_value)
         }
     }
 
+    if (auto vim_keybindings = json.get_object(VIM_KEYBINDINGS_KEY); vim_keybindings.has_value()) {
+        if (auto vim_keybindings_enabled = vim_keybindings->get_bool(VIM_KEYBINDINGS_ENABLED_KEY); vim_keybindings_enabled.has_value())
+            m_vim_keybindings_enabled = *vim_keybindings_enabled;
+
+        if (auto sites = vim_keybindings->get_array(VIM_KEYBINDINGS_DISABLED_SITES_KEY); sites.has_value()) {
+            sites->for_each([&](JsonValue const& entry) {
+                if (!entry.is_string())
+                    return;
+                if (auto host = Web::canonical_content_blocking_host(entry.as_string()); host.has_value())
+                    m_vim_keybindings_disabled_sites.set(host.release_value());
+            });
+        }
+    }
+
     if (auto content_blockers = json.get_object(CONTENT_BLOCKERS_KEY); content_blockers.has_value()) {
         if (auto content_blocker_enabled = content_blockers->get_bool(CONTENT_BLOCKER_ENABLED_KEY); content_blocker_enabled.has_value())
             m_content_blocker_enabled = *content_blocker_enabled;
@@ -673,6 +690,7 @@ void Settings::replace_with_json(JsonValue const& json, PersistChange persist_ch
     auto dns_settings_changed = changed(DNS_SETTINGS_KEY);
     auto background_networking_settings_changed = changed(BACKGROUND_NETWORKING_KEY);
     auto content_blocker_settings_changed = changed(CONTENT_BLOCKERS_KEY);
+    auto vim_keybindings_settings_changed = changed(VIM_KEYBINDINGS_KEY);
 
     Vector<Web::Permissions::PermissionName> changed_site_permissions;
     for (auto name : Web::Permissions::PERMISSION_NAMES) {
@@ -711,6 +729,8 @@ void Settings::replace_with_json(JsonValue const& json, PersistChange persist_ch
             observer.background_networking_settings_changed();
         if (content_blocker_settings_changed)
             observer.content_blocker_settings_changed();
+        if (vim_keybindings_settings_changed)
+            observer.vim_keybindings_settings_changed();
     }
 
     for (auto const& variable : config_variable_definitions()) {
@@ -1008,6 +1028,16 @@ JsonValue Settings::serialize_json() const
     content_blockers.set(CONTENT_BLOCKER_LOCAL_LISTS_KEY, move(local_content_blocker_lists));
     content_blockers.set(CONTENT_BLOCKER_CUSTOM_FILTERS_KEY, m_custom_content_blocker_filters);
     settings.set(CONTENT_BLOCKERS_KEY, move(content_blockers));
+
+    JsonArray vim_keybindings_disabled_sites;
+    vim_keybindings_disabled_sites.ensure_capacity(m_vim_keybindings_disabled_sites.size());
+    for (auto const& host : m_vim_keybindings_disabled_sites)
+        vim_keybindings_disabled_sites.must_append(host);
+
+    JsonObject vim_keybindings;
+    vim_keybindings.set(VIM_KEYBINDINGS_ENABLED_KEY, m_vim_keybindings_enabled);
+    vim_keybindings.set(VIM_KEYBINDINGS_DISABLED_SITES_KEY, move(vim_keybindings_disabled_sites));
+    settings.set(VIM_KEYBINDINGS_KEY, move(vim_keybindings));
 
     // dnsSettings :: ({ mode: "system" } | { mode: "custom", server: string, port: u16, type: "udp" | "tls", forciblyEnabled: bool, dnssec: bool })
     //                & { proxy?: { server: string, resolvesAllHostnames: bool } }
@@ -1682,6 +1712,44 @@ void Settings::set_content_blocker_enabled(bool enabled)
     persist_settings();
     for (auto& observer : m_observers)
         observer.content_blocker_settings_changed();
+}
+
+bool Settings::vim_keybindings_enabled_for_site(StringView site) const
+{
+    if (!m_vim_keybindings_enabled)
+        return false;
+    auto host = Web::canonical_content_blocking_host(site);
+    return !host.has_value() || !m_vim_keybindings_disabled_sites.contains(*host);
+}
+
+ErrorOr<void> Settings::set_vim_keybindings_enabled_for_site(StringView site, bool enabled)
+{
+    auto host = Web::canonical_content_blocking_host(site);
+    if (!host.has_value())
+        return Error::from_string_literal("Invalid site hostname");
+
+    auto changed = enabled
+        ? m_vim_keybindings_disabled_sites.remove(*host)
+        : m_vim_keybindings_disabled_sites.set(*host) == HashSetResult::InsertedNewEntry;
+    if (!changed)
+        return {};
+
+    // FIXME: persist_settings should return an error so we can propagate to the UI.
+    persist_settings();
+
+    for (auto& observer : m_observers)
+        observer.vim_keybindings_settings_changed();
+    return {};
+}
+
+void Settings::set_vim_keybindings_enabled(bool enabled)
+{
+    if (m_vim_keybindings_enabled == enabled)
+        return;
+    m_vim_keybindings_enabled = enabled;
+    persist_settings();
+    for (auto& observer : m_observers)
+        observer.vim_keybindings_settings_changed();
 }
 
 void Settings::set_content_blocker_list_enabled(StringView identifier, bool enabled)

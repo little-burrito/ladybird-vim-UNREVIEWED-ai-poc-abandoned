@@ -223,6 +223,7 @@ public:
     virtual void config_variable_changed(ConfigVariableID) { }
     virtual void background_networking_settings_changed() { }
     virtual void content_blocker_settings_changed() { }
+    virtual void vim_keybindings_settings_changed() { }
     virtual void save_failure_changed() { }
 
 private:
@@ -263,6 +264,8 @@ struct WEBVIEW_API SettingsData {
     HashTable<String> m_content_blocker_disabled_sites;
     Vector<ContentBlockerList> m_content_blocker_lists;
     String m_custom_content_blocker_filters;
+    bool m_vim_keybindings_enabled { false };
+    HashTable<String> m_vim_keybindings_disabled_sites;
 
     DNSSettings m_dns_settings { SystemDNS() };
 
@@ -395,6 +398,13 @@ public:
     bool remove_content_blocker_list(StringView identifier);
     String const& custom_content_blocker_filters() const { return m_custom_content_blocker_filters; }
     void set_custom_content_blocker_filters(String);
+
+    bool vim_keybindings_enabled() const { return m_vim_keybindings_enabled; }
+    void set_vim_keybindings_enabled(bool);
+
+    HashTable<String> const& vim_keybindings_disabled_sites() const { return m_vim_keybindings_disabled_sites; }
+    bool vim_keybindings_enabled_for_site(StringView) const;
+    ErrorOr<void> set_vim_keybindings_enabled_for_site(StringView, bool enabled);
 
     static DNSSettings parse_dns_settings(JsonValue const&);
     DNSSettings const& dns_settings() const { return m_dns_settings; }
