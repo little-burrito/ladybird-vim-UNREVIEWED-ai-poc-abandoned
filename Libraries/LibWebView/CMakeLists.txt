@@ -113,6 +113,7 @@ set(SOURCES
     Utilities.cpp
     VideoDecoderServerControlClient.cpp
     ViewImplementation.cpp
+    VimController.cpp
     WebCompatReport.cpp
     WebContentClient.cpp
     WebContentPage.cpp

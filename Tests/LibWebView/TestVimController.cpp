@@ -1,0 +1,275 @@
+/*
+ * Copyright (c) 2026-present, the Ladybird developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
+#include <LibTest/TestCase.h>
+#include <LibWebView/VimController.h>
+
+using namespace WebView;
+using Web::UIEvents::KeyCode;
+using Web::UIEvents::KeyModifier;
+
+static Web::KeyEvent make_event(Web::KeyEvent::Type type, KeyCode key, u32 code_point, bool repeat = false, KeyModifier modifiers = KeyModifier::Mod_None)
+{
+    Web::KeyEvent event;
+    event.type = type;
+    event.key = key;
+    event.code_point = code_point;
+    event.repeat = repeat;
+    event.modifiers = modifiers;
+    return event;
+}
+
+static VimKeyResult press(VimController& controller, KeyCode key, u32 code_point, bool repeat = false, KeyModifier modifiers = KeyModifier::Mod_None)
+{
+    return controller.handle_key_event(make_event(Web::KeyEvent::Type::KeyDown, key, code_point, repeat, modifiers));
+}
+
+static VimKeyResult release(VimController& controller, KeyCode key, u32 code_point)
+{
+    return controller.handle_key_event(make_event(Web::KeyEvent::Type::KeyUp, key, code_point));
+}
+
+static Vector<String> labels(Vector<StringView> const& views)
+{
+    Vector<String> result;
+    for (auto view : views)
+        result.append(MUST(String::from_utf8(view)));
+    return result;
+}
+
+TEST_CASE(starts_in_normal)
+{
+    VimController controller;
+    EXPECT(controller.mode() == VimMode::Normal);
+    EXPECT(!controller.should_pass_input_method_commit());
+}
+
+TEST_CASE(j_scrolls_down_once)
+{
+    VimController controller;
+    auto result = press(controller, KeyCode::Key_J, 'j');
+    EXPECT(result.disposition == VimKeyDisposition::Swallow);
+    EXPECT_EQ(result.commands.size(), 1u);
+    EXPECT(result.commands[0].type == VimCommand::Type::ScrollDown);
+    EXPECT_EQ(result.commands[0].count, 1u);
+}
+
+TEST_CASE(count_prefix_5j_scrolls_5)
+{
+    VimController controller;
+    auto digit = press(controller, KeyCode::Key_5, '5');
+    EXPECT(digit.disposition == VimKeyDisposition::Swallow);
+    EXPECT(digit.commands.is_empty());
+    auto result = press(controller, KeyCode::Key_J, 'j');
+    EXPECT_EQ(result.commands.size(), 1u);
+    EXPECT(result.commands[0].type == VimCommand::Type::ScrollDown);
+    EXPECT_EQ(result.commands[0].count, 5u);
+    auto next = press(controller, KeyCode::Key_J, 'j');
+    EXPECT_EQ(next.commands[0].count, 1u);
+}
+
+TEST_CASE(repeat_keydown_scrolls_each_time)
+{
+    VimController controller;
+    auto first = press(controller, KeyCode::Key_J, 'j', false);
+    auto second = press(controller, KeyCode::Key_J, 'j', true);
+    EXPECT_EQ(first.commands.size(), 1u);
+    EXPECT_EQ(second.commands.size(), 1u);
+    EXPECT(first.commands[0].type == VimCommand::Type::ScrollDown);
+    EXPECT(second.commands[0].type == VimCommand::Type::ScrollDown);
+}
+
+TEST_CASE(unbound_key_swallowed_in_normal)
+{
+    VimController controller;
+    auto result = press(controller, KeyCode::Key_X, 'x');
+    EXPECT(result.disposition == VimKeyDisposition::Swallow);
+    EXPECT(result.commands.is_empty());
+    EXPECT(controller.mode() == VimMode::Normal);
+}
+
+TEST_CASE(i_enters_insert)
+{
+    VimController controller;
+    Vector<VimMode> changes;
+    controller.on_mode_change = [&](VimMode mode) { changes.append(mode); };
+    auto result = press(controller, KeyCode::Key_I, 'i');
+    EXPECT(result.disposition == VimKeyDisposition::Swallow);
+    EXPECT(controller.mode() == VimMode::Insert);
+    EXPECT(controller.should_pass_input_method_commit());
+    EXPECT_EQ(changes.size(), 1u);
+    EXPECT(changes[0] == VimMode::Insert);
+}
+
+TEST_CASE(insert_passes_keys)
+{
+    VimController controller;
+    press(controller, KeyCode::Key_I, 'i');
+    auto result = press(controller, KeyCode::Key_J, 'j');
+    EXPECT(result.disposition == VimKeyDisposition::PassToPage);
+    EXPECT(result.commands.is_empty());
+    EXPECT(release(controller, KeyCode::Key_J, 'j').disposition == VimKeyDisposition::PassToPage);
+}
+
+TEST_CASE(escape_leaves_insert_and_is_swallowed)
+{
+    VimController controller;
+    press(controller, KeyCode::Key_I, 'i');
+    auto result = press(controller, KeyCode::Key_Escape, 0);
+    EXPECT(result.disposition == VimKeyDisposition::Swallow);
+    EXPECT(controller.mode() == VimMode::Normal);
+    EXPECT(release(controller, KeyCode::Key_Escape, 0).disposition == VimKeyDisposition::Swallow);
+}
+
+TEST_CASE(keyup_of_swallowed_keydown_is_swallowed)
+{
+    VimController controller;
+    press(controller, KeyCode::Key_I, 'i');
+    EXPECT(controller.mode() == VimMode::Insert);
+    EXPECT(release(controller, KeyCode::Key_I, 'i').disposition == VimKeyDisposition::Swallow);
+}
+
+TEST_CASE(f_starts_hints)
+{
+    VimController controller;
+    auto result = press(controller, KeyCode::Key_F, 'f');
+    EXPECT_EQ(result.commands.size(), 1u);
+    EXPECT(result.commands[0].type == VimCommand::Type::StartHints);
+    EXPECT(result.commands[0].hint_action == VimHintAction::Activate);
+    EXPECT(controller.mode() == VimMode::Hint);
+}
+
+TEST_CASE(F_starts_hints_new_tab)
+{
+    VimController controller;
+    auto result = press(controller, KeyCode::Key_F, 'F', false, KeyModifier::Mod_Shift);
+    EXPECT_EQ(result.commands.size(), 1u);
+    EXPECT(result.commands[0].type == VimCommand::Type::StartHints);
+    EXPECT(result.commands[0].hint_action == VimHintAction::OpenInNewTab);
+    EXPECT(controller.mode() == VimMode::Hint);
+}
+
+TEST_CASE(hint_prefix_narrows_then_activates)
+{
+    VimController controller;
+    press(controller, KeyCode::Key_F, 'f');
+    controller.set_hint_labels(labels({ "sa"sv, "sd"sv, "f"sv }));
+
+    auto first = press(controller, KeyCode::Key_S, 's');
+    EXPECT(first.disposition == VimKeyDisposition::Swallow);
+    EXPECT_EQ(first.commands.size(), 1u);
+    EXPECT(first.commands[0].type == VimCommand::Type::UpdateHintFilter);
+    EXPECT_EQ(first.commands[0].hint_label, "s"sv);
+    EXPECT(controller.mode() == VimMode::Hint);
+
+    auto second = press(controller, KeyCode::Key_D, 'd');
+    EXPECT_EQ(second.commands.size(), 1u);
+    EXPECT(second.commands[0].type == VimCommand::Type::ActivateHint);
+    EXPECT_EQ(second.commands[0].hint_label, "sd"sv);
+    EXPECT(second.commands[0].hint_action == VimHintAction::Activate);
+    EXPECT(controller.mode() == VimMode::Normal);
+}
+
+TEST_CASE(hint_no_match_cancels)
+{
+    VimController controller;
+    press(controller, KeyCode::Key_F, 'f');
+    controller.set_hint_labels(labels({ "sa"sv, "sd"sv }));
+    auto result = press(controller, KeyCode::Key_Z, 'z');
+    EXPECT(result.disposition == VimKeyDisposition::Swallow);
+    EXPECT_EQ(result.commands.size(), 1u);
+    EXPECT(result.commands[0].type == VimCommand::Type::CancelHints);
+    EXPECT(controller.mode() == VimMode::Normal);
+}
+
+TEST_CASE(hint_backspace)
+{
+    VimController controller;
+    press(controller, KeyCode::Key_F, 'f');
+    controller.set_hint_labels(labels({ "sa"sv, "sd"sv, "f"sv }));
+    press(controller, KeyCode::Key_S, 's');
+    auto result = press(controller, KeyCode::Key_Backspace, 0);
+    EXPECT_EQ(result.commands.size(), 1u);
+    EXPECT(result.commands[0].type == VimCommand::Type::UpdateHintFilter);
+    EXPECT_EQ(result.commands[0].hint_label, ""sv);
+    EXPECT(controller.mode() == VimMode::Hint);
+
+    // The filter is empty again, so "s" narrows as before.
+    auto again = press(controller, KeyCode::Key_S, 's');
+    EXPECT_EQ(again.commands[0].hint_label, "s"sv);
+}
+
+TEST_CASE(escape_cancels_hints)
+{
+    VimController controller;
+    press(controller, KeyCode::Key_F, 'f');
+    auto result = press(controller, KeyCode::Key_Escape, 0);
+    EXPECT(result.disposition == VimKeyDisposition::Swallow);
+    EXPECT_EQ(result.commands.size(), 1u);
+    EXPECT(result.commands[0].type == VimCommand::Type::CancelHints);
+    EXPECT(controller.mode() == VimMode::Normal);
+}
+
+TEST_CASE(escape_in_normal_mode_requests_stop_loading)
+{
+    VimController controller;
+    auto result = press(controller, KeyCode::Key_Escape, 0);
+    EXPECT(result.disposition == VimKeyDisposition::Swallow);
+    EXPECT_EQ(result.commands.size(), 2u);
+    EXPECT(result.commands[0].type == VimCommand::Type::StopLoading);
+    EXPECT(result.commands[1].type == VimCommand::Type::ClearScrollTarget);
+}
+
+TEST_CASE(escape_with_pending_count_only_clears_it)
+{
+    VimController controller;
+    press(controller, KeyCode::Key_5, '5');
+    auto escape = press(controller, KeyCode::Key_Escape, 0);
+    EXPECT(escape.commands.is_empty());
+    auto result = press(controller, KeyCode::Key_J, 'j');
+    EXPECT_EQ(result.commands[0].count, 1u);
+}
+
+TEST_CASE(blur_returns_to_normal)
+{
+    VimController controller;
+    press(controller, KeyCode::Key_I, 'i');
+    controller.did_blur_editable();
+    EXPECT(controller.mode() == VimMode::Normal);
+}
+
+TEST_CASE(user_focus_enters_insert_and_cancels_hints)
+{
+    VimController controller;
+    controller.did_focus_editable_by_user();
+    EXPECT(controller.mode() == VimMode::Insert);
+
+    controller.did_blur_editable();
+    press(controller, KeyCode::Key_F, 'f');
+    EXPECT(controller.mode() == VimMode::Hint);
+    controller.did_focus_editable_by_user();
+    EXPECT(controller.mode() == VimMode::Insert);
+}
+
+TEST_CASE(reset_clears_count_and_mode)
+{
+    VimController controller;
+    press(controller, KeyCode::Key_5, '5');
+    press(controller, KeyCode::Key_I, 'i');
+    controller.reset();
+    EXPECT(controller.mode() == VimMode::Normal);
+    auto result = press(controller, KeyCode::Key_J, 'j');
+    EXPECT_EQ(result.commands[0].count, 1u);
+}
+
+TEST_CASE(swedish_letters_are_plain_characters)
+{
+    VimController controller;
+    auto result = press(controller, KeyCode::Key_Invalid, 0xE5);
+    EXPECT(result.disposition == VimKeyDisposition::Swallow);
+    EXPECT(result.commands.is_empty());
+    EXPECT(controller.mode() == VimMode::Normal);
+}
