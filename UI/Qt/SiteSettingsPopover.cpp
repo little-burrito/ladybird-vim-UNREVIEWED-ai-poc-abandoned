@@ -263,25 +263,6 @@ SiteSettingsPopover::SiteSettingsPopover(QWidget* parent, WebView::Settings& set
     blocking_row->addWidget(m_content_blocking_switch);
     layout->addLayout(blocking_row);
 
-    // Whether vim keybindings are on for the site. The row is only there while they are on for every site.
-    m_vim_keybindings_row = new QWidget(m_site_page);
-    auto* vim_keybindings_row = new QHBoxLayout(m_vim_keybindings_row);
-    vim_keybindings_row->setContentsMargins(10, 0, 10, 0);
-    vim_keybindings_row->setSpacing(10);
-    m_vim_keybindings_icon = create_icon(*m_vim_keybindings_row);
-    vim_keybindings_row->addWidget(m_vim_keybindings_icon);
-    auto* vim_keybindings_label = new QLabel("Vim keybindings", m_vim_keybindings_row);
-    vim_keybindings_label->setFixedHeight(ROW_HEIGHT);
-    vim_keybindings_row->addWidget(vim_keybindings_label, 1);
-    m_vim_keybindings_switch = new PopoverSwitch(m_vim_keybindings_row);
-    m_vim_keybindings_switch->setAccessibleName("Vim keybindings on this site");
-    QObject::connect(m_vim_keybindings_switch, &QCheckBox::toggled, this, [this](bool enabled) {
-        if (on_vim_keybindings_toggle)
-            on_vim_keybindings_toggle(enabled);
-    });
-    vim_keybindings_row->addWidget(m_vim_keybindings_switch);
-    layout->addWidget(m_vim_keybindings_row);
-
     m_blocked_row = new QPushButton(m_site_page);
     m_blocked_row->setObjectName("LadybirdPopoverRow");
     m_blocked_row->setAccessibleName("Blocked on this page");
@@ -305,6 +286,26 @@ SiteSettingsPopover::SiteSettingsPopover(QWidget* parent, WebView::Settings& set
     blocked_row_layout->addWidget(m_blocked_row_chevron);
     QObject::connect(m_blocked_row, &QPushButton::clicked, this, [this] { show_blocked_resources(true); });
     layout->addWidget(m_blocked_row);
+
+    // Whether vim keybindings are on for the site. The row is only there while they are on for every site.
+    m_vim_keybindings_row = new QWidget(m_site_page);
+    auto* vim_keybindings_row = new QHBoxLayout(m_vim_keybindings_row);
+    vim_keybindings_row->setContentsMargins(10, 0, 10, 0);
+    vim_keybindings_row->setSpacing(10);
+    m_vim_keybindings_icon = create_icon(*m_vim_keybindings_row);
+    vim_keybindings_row->addWidget(m_vim_keybindings_icon);
+    auto* vim_keybindings_label = new QLabel("Vim keybindings", m_vim_keybindings_row);
+    vim_keybindings_label->setFixedHeight(ROW_HEIGHT);
+    vim_keybindings_row->addWidget(vim_keybindings_label, 1);
+    m_vim_keybindings_switch = new PopoverSwitch(m_vim_keybindings_row);
+    m_vim_keybindings_switch->setAccessibleName("Vim keybindings on this site");
+    QObject::connect(m_vim_keybindings_switch, &QCheckBox::toggled, this, [this](bool enabled) {
+        // NB: The switch changes the site the popover was opened for, even if the tab has moved on since.
+        if (on_vim_keybindings_toggle && m_vim_keybindings_site.has_value())
+            on_vim_keybindings_toggle(*m_vim_keybindings_site, enabled);
+    });
+    vim_keybindings_row->addWidget(m_vim_keybindings_switch);
+    layout->addWidget(m_vim_keybindings_row);
 
     add_separator(*m_site_page, *layout, 6, 2);
 

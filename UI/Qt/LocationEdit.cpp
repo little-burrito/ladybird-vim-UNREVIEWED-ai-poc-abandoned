@@ -1499,6 +1499,7 @@ void LocationEdit::update_vim_mode_indicator()
 
     m_vim_mode_indicator->setText(*m_vim_mode);
     m_vim_mode_indicator->setAccessibleName(QStringLiteral("Vim mode: ") + *m_vim_mode);
+    m_vim_mode_indicator->ensurePolished();
     m_vim_mode_indicator->setFixedSize(m_vim_mode_indicator->fontMetrics().horizontalAdvance(*m_vim_mode) + LOCATION_PILL_HORIZONTAL_PADDING, LOCATION_PILL_HEIGHT);
     m_vim_mode_indicator->show();
 }

@@ -54,7 +54,7 @@ public:
     void update_chrome_style(QPalette const&);
 
     Function<void(bool)> on_content_blocking_toggle;
-    Function<void(bool)> on_vim_keybindings_toggle;
+    Function<void(String const& site, bool enabled)> on_vim_keybindings_toggle;
     // Changes one of the site's permissions, to the decision given, or back to asking when there is none.
     Function<void(Web::Permissions::PermissionName, Optional<WebView::PermissionDecision>)> on_permission_change;
     Function<void()> on_reset_permissions;

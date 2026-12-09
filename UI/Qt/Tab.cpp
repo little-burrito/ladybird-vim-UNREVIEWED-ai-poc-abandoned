@@ -660,6 +660,8 @@ void Tab::initialize(Optional<u64> hub_view_id)
         if (previous_state.vim_active != view().vim_active() || previous_state.vim_mode != view().vim_mode())
             update_vim_mode_indicator();
     };
+    // NB: A tab that adopts a view the Hub already has shows its mode before the first change.
+    update_vim_mode_indicator();
 
     view().on_tab_indicator_change = [this](WebView::TabIndicator indicator, bool visible) {
         switch (indicator) {
@@ -1710,12 +1712,9 @@ void Tab::show_site_settings_popover()
             view().reload();
         };
         // The Hub weighs the setting again at once, so the page needs no reload.
-        m_site_settings_popover->on_vim_keybindings_toggle = [this](bool enabled) {
-            auto site = view().content_blocking_snapshot().site;
-            if (!site.has_value())
-                return;
-            if (auto result = Application::settings().set_vim_keybindings_enabled_for_site(*site, enabled); result.is_error())
-                dbgln("Unable to change vim keybindings for {}: {}", *site, result.error());
+        m_site_settings_popover->on_vim_keybindings_toggle = [](String const& site, bool enabled) {
+            if (auto result = Application::settings().set_vim_keybindings_enabled_for_site(site, enabled); result.is_error())
+                dbgln("Unable to change vim keybindings for {}: {}", site, result.error());
         };
         m_site_settings_popover->on_open_all_site_settings = [this] {
             m_window->new_tab_from_url(URL::Parser::basic_parse("about:settings#permissions"sv).release_value(), Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
@@ -1745,14 +1744,15 @@ void Tab::show_site_settings_popover()
         m_site_settings_popover->set_page_without_site(title(), explanation_for_page_without_site(url()), m_favicon);
     } else {
         m_site_settings_popover_origin = origin;
+        auto snapshot = view().content_blocking_snapshot();
         m_site_settings_popover->set_site({
             .origin = AK::move(origin),
             .host_for_settings = view().current_host_for_settings(),
             .is_private = view().is_private() == WebView::IsPrivate::Yes,
             .favicon = m_favicon,
-            .content_blocking = view().content_blocking_snapshot(),
+            .content_blocking = snapshot,
             .permissions = view().site_permission_rows(),
-            .vim_keybindings_site = view().content_blocking_snapshot().site,
+            .vim_keybindings_site = snapshot.site,
             .vim_keybindings_unavailable_reason = explanation_for_page_without_site(url()),
         });
     }
