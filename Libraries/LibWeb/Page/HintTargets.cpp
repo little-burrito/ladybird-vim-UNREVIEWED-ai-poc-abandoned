@@ -73,7 +73,8 @@ static CSSPixelRect visible_part_in_local_root(DOM::Document const& document, CS
     return visible;
 }
 
-static bool is_clickable(DOM::Element const& element)
+// Whether the element is clickable for what it is, rather than only for a click listener on it.
+static bool is_clickable_without_listener(DOM::Element const& element)
 {
     if (element.creates_a_hyperlink())
         return true;
@@ -82,7 +83,25 @@ static bool is_clickable(DOM::Element const& element)
         return true;
     if (auto role = element.role_from_role_attribute_value(); role == ARIA::Role::button || role == ARIA::Role::link)
         return true;
-    return element.has_event_listener(HTML::EventNames::click);
+    return false;
+}
+
+static bool is_clickable(DOM::Element const& element)
+{
+    return is_clickable_without_listener(element) || element.has_event_listener(HTML::EventNames::click);
+}
+
+// Whether a click listener is all that makes the element clickable, on the root, the body, or a box that fills about
+// the whole viewport. Such a listener catches the clicks that bubble up from the page, and a hint for it would hide
+// the hints of what is inside it.
+static bool only_catches_clicks_from_page(DOM::Element const& element, CSSPixelRect visible_in_document, CSSPixelSize viewport_size)
+{
+    if (is_clickable_without_listener(element))
+        return false;
+    if (&element == element.document().document_element() || &element == element.document().body())
+        return true;
+    return visible_in_document.width().to_double() >= viewport_size.width().to_double() * 0.9
+        && visible_in_document.height().to_double() >= viewport_size.height().to_double() * 0.9;
 }
 
 // Whether the keys may scroll the document a frame shows once the frame has focus. A document another process hosts
@@ -153,7 +172,14 @@ static void collect_candidates_in_document(DOM::Document& document, Vector<Candi
         if (!kind.has_value())
             return TraversalDecision::Continue;
         auto rect = Painting::rect_to_viewport(*layout_node, Painting::border_box_rect_of_fragments(*layout_node), Layout::RustFFI::ViewportSpace::VisualViewport);
-        auto visible = visible_part_in_local_root(document, visible_part_in_document_viewport(*layout_node, rect));
+        auto visible_in_document = visible_part_in_document_viewport(*layout_node, rect);
+        // NB: A box that only catches clicks may still be one the keys scroll.
+        if (*kind == WebView::HintTargetKind::Clickable && only_catches_clicks_from_page(*element, visible_in_document, document.viewport_rect().size())) {
+            if (!is_scrollable(*element, *layout_node))
+                return TraversalDecision::Continue;
+            kind = WebView::HintTargetKind::Scrollable;
+        }
+        auto visible = visible_part_in_local_root(document, visible_in_document);
         if (visible.is_empty())
             return TraversalDecision::Continue;
         candidates.append({ GC::make_root(*element), *kind, visible, element->creates_a_hyperlink() });
