@@ -43,7 +43,7 @@ TEST_CASE(prefix_free_for_100)
     EXPECT_EQ(labels.size(), 100u);
     expect_prefix_free(labels);
 
-    // 7 labels of one character and 98 of two are enough, so none need three.
+    // 7 labels of one character and 93 of two make 100, so none need three.
     HashTable<String> unique;
     size_t single_character_labels = 0;
     for (auto const& label : labels) {
