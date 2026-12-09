@@ -542,6 +542,7 @@ public:
     // Tells the client that an editable element lost focus, or that the user focused one.
     void did_change_editable_focus(bool blurred_editable, bool focused_editable_by_user);
     Vector<String> take_editable_focus_log_for_testing() { return move(m_editable_focus_log_for_testing); }
+    void clear_editable_focus_log_for_testing() { m_editable_focus_log_for_testing.clear(); }
 
     // The routing decisions this process makes for input events, which a test can trace.
     InputTraceRecorder& input_trace() { return m_input_trace; }

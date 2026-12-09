@@ -6,35 +6,58 @@
 <div id="editable" contenteditable>Editable</div>
 <script src="include.js"></script>
 <script>
+    // Drain whatever focus changes came before this test.
+    internals.editableFocusLog();
+
     function clickCenterOf(element) {
         const rect = element.getBoundingClientRect();
         internals.click(rect.x + rect.width / 2, rect.y + rect.height / 2);
     }
 
-    function step(name, action) {
-        action();
+    function printLog(name) {
         println(`${name}: ${JSON.stringify(internals.editableFocusLog())}`);
     }
 
-    asyncTest(done => {
-        requestAnimationFrame(() => {
-            const auto = document.getElementById("auto");
-            const a = document.getElementById("a");
-            const b = document.getElementById("b");
+    function step(name, action) {
+        action();
+        printLog(name);
+    }
 
-            println(`activeElement.id=${document.activeElement.id}`);
-            step("autofocus", () => {});
-            step("blur autofocused input", () => auto.blur());
-            step("focus() from script", () => a.focus());
-            step("blur() from script", () => a.blur());
-            step("click input", () => clickCenterOf(a));
-            step("blur() after click", () => a.blur());
-            step("click label", () => clickCenterOf(document.getElementById("label")));
-            println(`activeElement.id=${document.activeElement.id}`);
-            step("script moves focus to another input", () => b.focus());
-            step("blur() second input", () => b.blur());
-            step("click contenteditable", () => clickCenterOf(document.getElementById("editable")));
-            done();
-        });
+    // The focus fixup rule runs in the rendering update after the animation frame callbacks.
+    function nextFrames() {
+        return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    }
+
+    asyncTest(async done => {
+        await nextFrames();
+
+        const auto = document.getElementById("auto");
+        const a = document.getElementById("a");
+        const b = document.getElementById("b");
+        const editable = document.getElementById("editable");
+
+        println(`activeElement.id=${document.activeElement.id}`);
+        step("autofocus", () => {});
+        step("blur autofocused input", () => auto.blur());
+        step("focus() from script", () => a.focus());
+        step("blur() from script", () => a.blur());
+        step("click input", () => clickCenterOf(a));
+        step("blur() after click", () => a.blur());
+        step("click label", () => clickCenterOf(document.getElementById("label")));
+        println(`activeElement.id=${document.activeElement.id}`);
+        step("script moves focus to another input", () => b.focus());
+        step("blur() second input", () => b.blur());
+        step("click contenteditable", () => clickCenterOf(editable));
+
+        step("remove contenteditable while focused", () => editable.removeAttribute("contenteditable"));
+        await nextFrames();
+        printLog("after focus fixup");
+
+        step("click input again", () => clickCenterOf(a));
+        step("disable focused input", () => { a.disabled = true; });
+        await nextFrames();
+        printLog("after focus fixup");
+        println(`activeElement=${document.activeElement.tagName}`);
+        done();
     });
 </script>

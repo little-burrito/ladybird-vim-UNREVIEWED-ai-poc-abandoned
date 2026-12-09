@@ -64,6 +64,8 @@ void TestConnection::reset_state_for_testing(Web::PageId page_id)
         // A test that asks for accessibility updates never stops asking, and the page outlives the document, so every
         // later test in this view would build and serialize the accessibility tree on each change.
         page->page().set_accessibility_interested(false);
+        // The focus changes that the previous test made and never read would come first in the next test's log.
+        page->page().clear_editable_focus_log_for_testing();
         auto active_entry = page->page().local_traversable()->active_session_history_entry();
         VERIFY(active_entry);
         async_did_reset_state_for_testing(page_id, Web::HTML::create_session_history_entry_descriptor(*active_entry));

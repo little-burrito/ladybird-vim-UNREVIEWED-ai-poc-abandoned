@@ -10,3 +10,9 @@ activeElement.id=a
 script moves focus to another input: ["blur"]
 blur() second input: ["blur"]
 click contenteditable: ["focus-by-user"]
+remove contenteditable while focused: []
+after focus fixup: ["blur"]
+click input again: ["focus-by-user"]
+disable focused input: []
+after focus fixup: ["blur"]
+activeElement=BODY

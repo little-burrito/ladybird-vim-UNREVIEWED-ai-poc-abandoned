@@ -553,7 +553,8 @@ interface Internals {
     // Simulates the window gaining or losing focus (e.g. browser chrome or another window taking focus).
     undefined setPageFocus(boolean hasFocus);
     // Each change of focus this page has told the client of since the last call, in order: "blur" when an editable
-    // element lost focus, and "focus-by-user" when the user focused one with the pointer or the keyboard.
+    // element lost focus, and "focus-by-user" when the user focused one with the pointer, the keyboard or a click on a
+    // label.
     sequence<DOMString> editableFocusLog();
     // Simulates the page being shown or hidden (e.g. switching to another tab). Accepts "visible" or "hidden".
     undefined setSystemVisibilityState(DOMString state);

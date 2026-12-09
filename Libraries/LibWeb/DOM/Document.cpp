@@ -4471,6 +4471,10 @@ void Document::set_focused_area(GC::Ptr<Node> node, InvalidateFocusPseudoClasses
     }
 
     m_focused_area = node;
+    // NB: The old area may have stopped being editable while it had the focus, such as when it was disabled or removed,
+    //     so whether its loss of focus is the loss of an editable's focus is what it was when it gained the focus.
+    auto is_editable = node && HTML::is_text_editable(*node);
+    auto blurred_editable = exchange(m_focused_area_was_editable_when_focused, is_editable);
     m_focused_container_has_explicit_focus = false;
     publish_focused_text_control_nodes(old_focused_area);
     publish_focused_text_control_nodes(node);
@@ -4495,10 +4499,9 @@ void Document::set_focused_area(GC::Ptr<Node> node, InvalidateFocusPseudoClasses
     //     pointer, the keyboard or a click on a label, but not focus that the page gives itself, such as with focus()
     //     or autofocus. The last focus trigger is stale when the focused area changes outside the focusing steps, such
     //     as when the focused element is removed, but the new area is then null or the viewport, which is not editable.
-    auto blurred_editable = old_focused_area && HTML::is_text_editable(*old_focused_area);
     auto focus_was_by_user = m_last_focus_trigger == HTML::FocusTrigger::Click || m_last_focus_trigger == HTML::FocusTrigger::Key
-        || (node && m_focus_target_by_user == node->unique_id());
-    auto focused_editable_by_user = node && focus_was_by_user && HTML::is_text_editable(*node);
+        || (node && m_focus_target_by_user.has_value() && m_focus_target_by_user == node->unique_id());
+    auto focused_editable_by_user = is_editable && focus_was_by_user;
     if (blurred_editable || focused_editable_by_user)
         page().did_change_editable_focus(blurred_editable, focused_editable_by_user);
 }

@@ -2155,6 +2155,7 @@ private:
 
     HTML::FocusTrigger m_last_focus_trigger { HTML::FocusTrigger::Other };
     Optional<UniqueNodeID> m_focus_target_by_user;
+    bool m_focused_area_was_editable_when_focused { false };
     bool m_last_user_focus_was_by_pointer { false };
     GC::Ptr<Node> m_focus_visibility_request_target;
     bool m_requested_focus_visibility { false };
