@@ -1380,6 +1380,7 @@ protected:
     void show_vim_hints();
     void end_vim_hints();
     void forget_vim_hint_targets();
+    void grant_user_input_of_vim_hint_key(WebContentPage& target_page);
     // The page asked for hint targets, by the ID of its request. A reply to any other request comes too late.
     HashMap<u64, NonnullRefPtr<WebContentPage>> m_pending_vim_hint_requests;
     u64 m_next_vim_hint_request_id { 1 };

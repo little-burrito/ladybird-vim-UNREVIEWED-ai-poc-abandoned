@@ -3904,8 +3904,10 @@ void ViewImplementation::did_execute_vim_command(VimCommand const& command)
     case VimCommand::Type::ActivateHint: {
         // NB: The target is activated on the page that collected it, which knows its node.
         auto index = m_vim_hint_labels.find_first_index(command.hint_label);
-        if (index.has_value() && m_vim_hint_page && m_vim_hint_page->is_open())
+        if (index.has_value() && m_vim_hint_page && m_vim_hint_page->is_open()) {
+            grant_user_input_of_vim_hint_key(*m_vim_hint_page);
             m_vim_hint_page->async_activate_hint_target(m_vim_hint_targets[*index].node_id, command.hint_action == VimHintAction::OpenInNewTab);
+        }
         forget_vim_hint_targets();
         break;
     }
@@ -3976,6 +3978,21 @@ void ViewImplementation::forget_vim_hint_targets()
     m_vim_hint_targets.clear();
     m_vim_hint_labels.clear();
     m_vim_hint_typed_prefix = {};
+}
+
+// The key that completes a hint's label is the user's own press, though the page never gets it. So it counts as a press
+// the view delivered: it may open one link in a new tab, and gives user activation to what the target goes on to do,
+// such as a popup its click handler opens. Both expire as they would for a delivered press.
+// NB: The view times a delivered press as it takes it in, as this does while it handles the key.
+void ViewImplementation::grant_user_input_of_vim_hint_key(WebContentPage& target_page)
+{
+    auto now = MonotonicTime::now();
+    m_inputs_to_open_links_in_new_tabs.remove_all_matching([&](auto const& input) {
+        return now - input.delivered_at >= longest_user_activation_delivery;
+    });
+    m_inputs_to_open_links_in_new_tabs.append({ m_next_input_event_id++, now });
+    page().give_user_activation();
+    target_page.give_user_activation();
 }
 
 void ViewImplementation::vim_keybindings_settings_changed()

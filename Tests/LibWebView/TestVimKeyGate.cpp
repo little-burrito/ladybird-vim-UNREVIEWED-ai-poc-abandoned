@@ -84,6 +84,10 @@ constexpr auto hints_page = "<!DOCTYPE html>"
     "<a id=\"second\" href=\"/autofocus\" style=\"position:absolute;left:200px;top:10px\">second</a>"
     "<input id=\"field\" style=\"position:absolute;left:10px;top:200px;width:200px\">"sv;
 
+// A link that opens in a new tab, alone, so its hint is s.
+constexpr auto blank_hint_page = "<!DOCTYPE html>"
+    "<a href=\"/autofocus\" target=\"_blank\" style=\"position:absolute;left:10px;top:10px\">blank</a>"sv;
+
 #undef VIM_KEY_GATE_TALL_PAGE
 #undef VIM_KEY_GATE_PAGE
 
@@ -98,6 +102,25 @@ void spin_until(StringView what, Function<bool()> condition)
     }
 }
 
+// Out of test mode, a page can't synthesize input that the browser takes for the user's own, so only input the view
+// delivered, or grants as delivered, opens a link in a new tab.
+class UserInputOnlyApplication : public Test::HeadlessApplication {
+    WEB_VIEW_APPLICATION(UserInputOnlyApplication)
+
+public:
+    explicit UserInputOnlyApplication(Optional<ByteString> ladybird_binary_path)
+        : Test::HeadlessApplication(move(ladybird_binary_path))
+    {
+    }
+
+    virtual void create_platform_options(WebView::BrowserOptions& browser_options, WebView::RequestServerOptions&, WebView::WebContentOptions& web_content_options) override
+    {
+        browser_options.headless_mode = WebView::HeadlessMode::Test;
+        browser_options.disable_sql_database = WebView::DisableSQLDatabase::Yes;
+        web_content_options.is_test_mode = WebView::IsTestMode::No;
+    }
+};
+
 class TestFixture {
 public:
     enum class Vim : u8 {
@@ -105,10 +128,15 @@ public:
         On,
     };
 
-    TestFixture(StringView name, Vim vim)
+    enum class Input : u8 {
+        MaySynthesize,
+        UserOnly,
+    };
+
+    TestFixture(StringView name, Vim vim, Input input = Input::MaySynthesize)
         : m_environment(name)
-        , m_application(MUST(m_environment.create_application()))
-        , m_server([](StringView path) { return Test::PageResponse { .body = path == "/autofocus"sv ? autofocus_page : path == "/tall"sv ? tall_page : path == "/tall-autofocus"sv ? tall_autofocus_page : path == "/tall-frame"sv ? tall_frame_page : path == "/hints"sv ? hints_page : plain_page, .hold = path == "/held"sv }; })
+        , m_application(create_application(m_environment, input))
+        , m_server([](StringView path) { return Test::PageResponse { .body = path == "/autofocus"sv ? autofocus_page : path == "/tall"sv ? tall_page : path == "/tall-autofocus"sv ? tall_autofocus_page : path == "/tall-frame"sv ? tall_frame_page : path == "/hints"sv ? hints_page : path == "/blank-hint"sv ? blank_hint_page : plain_page, .hold = path == "/held"sv }; })
     {
         WebView::Application::settings().set_vim_keybindings_enabled(vim == Vim::On);
 
@@ -174,6 +202,13 @@ public:
     }
 
 private:
+    static NonnullOwnPtr<Test::HeadlessApplication> create_application(Test::HeadlessTestEnvironment& environment, Input input)
+    {
+        if (input == Input::UserOnly)
+            return MUST(environment.create_application<UserInputOnlyApplication>());
+        return MUST(environment.create_application());
+    }
+
     static void pause(AK::Duration duration)
     {
         IGNORE_USE_IN_ESCAPING_LAMBDA bool elapsed = false;
@@ -624,26 +659,45 @@ TEST_CASE(f_on_input_enters_insert)
     EXPECT_EQ(view.url(), fixture.url("/hints"sv));
 }
 
+// A headless browser opens what would go in a new tab in a view of its own.
+static bool has_other_view_at(WebView::ViewImplementation& view, URL::URL const& url)
+{
+    bool found = false;
+    WebView::ViewImplementation::for_each_view([&](WebView::ViewImplementation& other) {
+        found |= &other != &view && other.url() == url;
+        return found ? IterationDecision::Break : IterationDecision::Continue;
+    });
+    return found;
+}
+
+// The page never gets the key that picks the link, yet the browser takes it for the user's own press.
 TEST_CASE(F_opens_background_tab)
 {
-    TestFixture fixture { "TestVimKeyGateHintNewTab"sv, TestFixture::Vim::On };
+    TestFixture fixture { "TestVimKeyGateHintNewTab"sv, TestFixture::Vim::On, TestFixture::Input::UserOnly };
     auto& view = fixture.view();
     fixture.load("/hints"sv);
     HintRecorder hints { view };
 
-    Vector<Web::HTML::ActivateTab> opened;
-    auto open_web_view = move(view.on_new_web_view);
-    view.on_new_web_view = [&](auto activate_tab, auto web_view_hints, WebView::CanonicalTraversable& traversable) {
-        opened.append(activate_tab);
-        return open_web_view(activate_tab, web_view_hints, traversable);
-    };
-
     start_hints(view, hints, true);
     type_hint(view, "a"sv);
-    spin_until("the new tab"sv, [&] { return !opened.is_empty(); });
-    EXPECT(opened.first() == Web::HTML::ActivateTab::No);
+    spin_until("the new tab"sv, [&] { return has_other_view_at(view, fixture.url("/autofocus"sv)); });
     EXPECT_EQ(view.url(), fixture.url("/hints"sv));
     EXPECT(view.vim_mode() == WebView::VimMode::Normal);
+}
+
+TEST_CASE(f_on_blank_target_link_opens_new_tab)
+{
+    TestFixture fixture { "TestVimKeyGateHintBlankTarget"sv, TestFixture::Vim::On, TestFixture::Input::UserOnly };
+    auto& view = fixture.view();
+    fixture.load("/blank-hint"sv);
+    HintRecorder hints { view };
+
+    press_key(view, Web::UIEvents::KeyCode::Key_F, 'f');
+    spin_until("the hints"sv, [&] { return hints.showing(); });
+    EXPECT_EQ(hints.updates.last(), (Vector<String> { "s"_string }));
+    type_hint(view, "s"sv);
+    spin_until("the new tab"sv, [&] { return has_other_view_at(view, fixture.url("/autofocus"sv)); });
+    EXPECT_EQ(view.url(), fixture.url("/blank-hint"sv));
 }
 
 TEST_CASE(escape_cancels_hints_and_hides_labels)

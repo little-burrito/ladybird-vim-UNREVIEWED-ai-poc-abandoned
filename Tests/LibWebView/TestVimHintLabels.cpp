@@ -43,14 +43,20 @@ TEST_CASE(prefix_free_for_100)
     EXPECT_EQ(labels.size(), 100u);
     expect_prefix_free(labels);
 
+    // 7 labels of one character and 98 of two are enough, so none need three.
     HashTable<String> unique;
+    size_t single_character_labels = 0;
     for (auto const& label : labels) {
         EXPECT(!label.is_empty());
+        EXPECT(label.bytes().size() <= 2);
+        if (label.bytes().size() == 1)
+            ++single_character_labels;
         unique.set(label);
         for (auto character : label.bytes_as_string_view())
             EXPECT("sadfjklewcmpgh"sv.contains(character));
     }
     EXPECT_EQ(unique.size(), 100u);
+    EXPECT(single_character_labels >= 1);
 }
 
 TEST_CASE(shortest_possible_for_200)
