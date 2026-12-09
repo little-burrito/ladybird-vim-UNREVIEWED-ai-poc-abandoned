@@ -10,9 +10,12 @@
 #include <AK/String.h>
 #include <AK/Utf16String.h>
 #include <LibCore/EventLoop.h>
+#include <LibCore/File.h>
 #include <LibCore/Timer.h>
 #include <LibGfx/SystemTheme.h>
+#include <LibTest/TemporaryDirectory.h>
 #include <LibTest/TestCase.h>
+#include <LibURL/Parser.h>
 #include <LibWebCommon/Page/InputEvent.h>
 #include <LibWebCommon/UIEvents/KeyCode.h>
 #include <LibWebCommon/UIEvents/MouseButton.h>
@@ -190,7 +193,11 @@ public:
 
     void load(StringView path)
     {
-        auto url = this->url(path);
+        load_url(url(path));
+    }
+
+    void load_url(URL::URL const& url)
+    {
         IGNORE_USE_IN_ESCAPING_LAMBDA bool loaded = false;
         m_view->on_load_finish = [&](URL::URL const& loaded_url) { loaded |= loaded_url == url; };
         m_view->load_from_browser_ui(url);
@@ -231,12 +238,18 @@ public:
 
     i32 scroll_y(StringView probe_function = "probe_scroll"sv)
     {
+        // NB: A scroll offset is fractional while a smooth scroll runs.
+        return static_cast<i32>(probe_with(probe_function).to_number<double>().value());
+    }
+
+    // What the probe function reports, once every input before the probe has reached the page.
+    String probe_with(StringView probe_function)
+    {
         auto n = ++m_probes;
         m_view->run_javascript(MUST(String::formatted("{}({})", probe_function, n)));
         auto prefix = MUST(String::formatted("{}|", n));
-        spin_until("the scroll probe"sv, [&] { return m_title.starts_with_bytes(prefix.bytes_as_string_view()); });
-        // NB: A scroll offset is fractional while a smooth scroll runs.
-        return static_cast<i32>(m_title.bytes_as_string_view().substring_view(prefix.bytes().size()).to_number<double>().value());
+        spin_until("the probe"sv, [&] { return m_title.starts_with_bytes(prefix.bytes_as_string_view()); });
+        return MUST(m_title.substring_from_byte_offset(prefix.bytes().size()));
     }
 
 private:
@@ -286,9 +299,8 @@ void press_escape(WebView::ViewImplementation& view)
     press_key(view, Web::UIEvents::KeyCode::Key_Escape, 0);
 }
 
-void click_field(WebView::ViewImplementation& view)
+void click_at(WebView::ViewImplementation& view, Web::DevicePixelPoint position)
 {
-    Web::DevicePixelPoint position { 100, 50 };
     view.enqueue_input_event(Web::MouseEvent {
         .type = Web::MouseEvent::Type::MouseDown,
         .position = position,
@@ -306,6 +318,11 @@ void click_field(WebView::ViewImplementation& view)
         .click_count = 1,
         .browser_data = nullptr,
     });
+}
+
+void click_field(WebView::ViewImplementation& view)
+{
+    click_at(view, { 100, 50 });
 }
 
 void wait_for_mode(WebView::ViewImplementation& view, WebView::VimMode mode)
@@ -860,6 +877,103 @@ TEST_CASE(crash_cancels_hints)
     view.debug_request("crash-current-page"sv);
     wait_for_mode(view, WebView::VimMode::Normal);
     EXPECT(!hints.showing());
+}
+
+// A page without a site, such as an internal page or a file, follows the global setting alone: it has no site to turn
+// the keybindings off for.
+TEST_CASE(j_scrolls_page_without_site_and_page_sees_no_key)
+{
+    TestFixture fixture { "TestVimKeyGateScrollWithoutSite"sv, TestFixture::Vim::On };
+    auto& view = fixture.view();
+    fixture.load_url(URL::about_blank());
+    view.run_javascript(MUST(String::formatted("document.open(); document.write(`{}`); document.close(); document.title = \"written\";", tall_page)));
+    fixture.wait_for_title("written"sv);
+    EXPECT(view.vim_active());
+
+    press_key(view, Web::UIEvents::KeyCode::Key_J, 'j');
+    EXPECT_EQ(fixture.settled_scroll_y(0), arrow_key_scroll_distance);
+    EXPECT(view.vim_mode() == WebView::VimMode::Normal);
+    expect_probe(fixture, "|"sv);
+
+    // The user still enters insert mode by clicking into a field, and the page then gets the keys.
+    click_field(view);
+    wait_for_mode(view, WebView::VimMode::Insert);
+    press_key(view, Web::UIEvents::KeyCode::Key_A, 'a');
+    fixture.wait_for_title("keydown input keyup|a"sv);
+}
+
+TEST_CASE(j_scrolls_file_page_and_site_setting_does_not_block_it)
+{
+    TestFixture fixture { "TestVimKeyGateScrollFile"sv, TestFixture::Vim::On };
+    auto& view = fixture.view();
+    MUST(WebView::Application::settings().set_vim_keybindings_enabled_for_site("127.0.0.1"sv, false));
+
+    Test::TemporaryDirectory directory { "TestVimKeyGateScrollFile"sv };
+    auto path = directory.path().append("tall.html"sv).string();
+    auto file = MUST(Core::File::open(path, Core::File::OpenMode::Write));
+    MUST(file->write_until_depleted(tall_page.bytes()));
+    file->close();
+    fixture.load_url(URL::create_with_file_scheme(path).release_value());
+    EXPECT(view.vim_active());
+
+    press_key(view, Web::UIEvents::KeyCode::Key_J, 'j');
+    EXPECT_EQ(fixture.settled_scroll_y(0), arrow_key_scroll_distance);
+    EXPECT(view.vim_mode() == WebView::VimMode::Normal);
+    expect_probe(fixture, "|"sv);
+
+    click_field(view);
+    wait_for_mode(view, WebView::VimMode::Insert);
+    press_key(view, Web::UIEvents::KeyCode::Key_A, 'a');
+    fixture.wait_for_title("keydown input keyup|a"sv);
+}
+
+// The browser's own pages, such as about:settings, take the keybindings as any other page does.
+TEST_CASE(about_settings_takes_vim_keys)
+{
+    TestFixture fixture { "TestVimKeyGateAboutSettings"sv, TestFixture::Vim::On };
+    auto& view = fixture.view();
+    fixture.load_url(URL::Parser::basic_parse("about:settings"sv).release_value());
+    EXPECT(view.vim_active());
+    view.run_javascript(R"~~~(
+        const log = [];
+        for (const type of ["keydown", "keyup", "input"])
+            addEventListener(type, () => log.push(type), true);
+        globalThis.probe = n => { document.title = n + "|" + log.join(" ") + "|"; };
+        globalThis.probe_scroll = n => { document.title = n + "|" + scrollY; };
+        globalThis.probe_max_scroll = n => { document.title = n + "|" + (document.scrollingElement.scrollHeight - innerHeight); };
+        globalThis.probe_search = n => {
+            const rect = document.getElementById("settings-search").getBoundingClientRect();
+            document.title = n + "|" + Math.round((rect.left + rect.right) / 2) + "," + Math.round((rect.top + rect.bottom) / 2);
+        };
+        document.title = "probing";
+    )~~~"_string);
+    fixture.wait_for_title("probing"sv);
+
+    press_key(view, Web::UIEvents::KeyCode::Key_J, 'j');
+    auto scroll_y = fixture.settled_scroll_y(0);
+    // NB: The page may be too short to scroll a whole step in the test's view, and its height may change as it loads
+    //     its settings, so its scroll range is read once it has scrolled.
+    auto max_scroll = fixture.probe_with("probe_max_scroll"sv).to_number<i32>().value();
+    VERIFY(max_scroll > 0);
+    EXPECT_EQ(scroll_y, min(arrow_key_scroll_distance, max_scroll));
+    press_key(view, Web::UIEvents::KeyCode::Key_K, 'k');
+    expect_probe(fixture, "|"sv);
+
+    // Hints label the page's controls.
+    HintRecorder hints { view };
+    press_key(view, Web::UIEvents::KeyCode::Key_F, 'f');
+    spin_until("the hints"sv, [&] { return hints.showing(); });
+    EXPECT(hints.updates.last().size() > 1);
+    press_escape(view);
+    wait_for_mode(view, WebView::VimMode::Normal);
+
+    // Clicking into the search field enters insert mode.
+    view.run_javascript("scrollTo(0, 0)"_string);
+    auto center = fixture.probe_with("probe_search"sv);
+    auto coordinates = center.bytes_as_string_view().split_view(',');
+    VERIFY(coordinates.size() == 2);
+    click_at(view, { coordinates[0].to_number<int>().value(), coordinates[1].to_number<int>().value() });
+    wait_for_mode(view, WebView::VimMode::Insert);
 }
 
 // The browser's own scroll keys still scroll in normal mode, without the page seeing them.
