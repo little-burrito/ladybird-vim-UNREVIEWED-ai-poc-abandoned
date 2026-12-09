@@ -216,6 +216,7 @@ public:
     Web::CompositorContextId compositor_context_id();
     // Returns whether the event was posted; a page without a compositor sends it to WebContent itself.
     bool handle_and_dispatch_key_event_in_compositor(Web::KeyEvent const&, bool allow_keyboard_scroll);
+    bool perform_keyboard_scroll(Web::KeyEvent const&);
     bool handle_and_dispatch_pinch_event_in_compositor(Web::PinchEvent const&);
     // Returns whether the event was posted; a page without a compositor sends it to WebContent itself.
     bool handle_and_dispatch_mouse_event_in_compositor(Web::MouseEvent const&);
@@ -223,6 +224,7 @@ public:
     void did_update_compositor_layers(Compositing::CompositorLayersDescription const&);
     void did_not_dispatch_input_event_through_compositor(u64 event_id);
     void did_dispatch_input_event_through_compositor(u64 event_id, bool performed_default_action);
+    void did_not_perform_keyboard_scroll_in_compositor(Web::UIEvents::KeyCode);
     void did_present_bitmap(Gfx::IntRect content_rect, Gfx::IntRect damage_rect, i32 bitmap_id, double device_pixel_ratio);
     void did_present_frame_in_remote_layer(Gfx::IntRect content_rect, Gfx::IntRect damage_rect, double device_pixel_ratio);
     void did_present_backing_stores(Vector<i32> bitmap_ids, Vector<Gfx::SharedImage> backing_stores);

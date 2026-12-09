@@ -620,6 +620,13 @@ bool WebContentPage::handle_and_dispatch_key_event_in_compositor(Web::KeyEvent c
     return posted;
 }
 
+bool WebContentPage::perform_keyboard_scroll(Web::KeyEvent const& event)
+{
+    auto posted = Application::the().perform_keyboard_scroll_in_compositor(compositor_context_id(), event);
+    dbgln_if(COMPOSITOR_DEBUG, "[Compositor] UI posted a keyboard scroll for page {} to the compositor: {}", m_id, posted);
+    return posted;
+}
+
 bool WebContentPage::handle_and_dispatch_pinch_event_in_compositor(Web::PinchEvent const& event)
 {
     auto posted = Application::the().handle_and_dispatch_pinch_event_in_compositor(compositor_context_id(), event);
@@ -680,6 +687,20 @@ void WebContentPage::did_dispatch_input_event_through_compositor(u64 event_id, b
     if (auto display_page = traversable().display_page(); display_page) {
         if (display_page->is_open() && display_page.ptr() != this)
             display_page->did_dispatch_input_event_through_compositor(event_id, performed_default_action);
+    }
+}
+
+void WebContentPage::did_not_perform_keyboard_scroll_in_compositor(Web::UIEvents::KeyCode key)
+{
+    dbgln_if(COMPOSITOR_DEBUG, "[Compositor] UI compositor could not scroll for a key for page {}; WebContent scrolls for it", m_id);
+    if (displays_tab()) {
+        view().did_not_perform_keyboard_scroll_in_compositor({}, key);
+        return;
+    }
+
+    if (auto display_page = traversable().display_page(); display_page) {
+        if (display_page->is_open() && display_page.ptr() != this)
+            display_page->did_not_perform_keyboard_scroll_in_compositor(key);
     }
 }
 

@@ -134,6 +134,8 @@ public:
     };
     KeyboardScrollSnapshot keyboard_scroll_snapshot() const;
     EventResult handle_keyup(UIEvents::KeyCode, unsigned modifiers, u32 code_point, bool repeat, UIEvents::KeyCode physical_key = UIEvents::KeyCode::Key_Invalid);
+    // Scrolls as the key does by default, with no key event fired. A scroll it starts is held until the key's release.
+    EventResult perform_scroll_key_default_action(GC::Ref<DOM::Document>, UIEvents::KeyCode, u32 modifiers);
     void cancel_keyboard_activation();
 
     EventResult handle_drag_and_drop_event(DragEvent::Type, CSSPixelPoint, CSSPixelPoint screen_position, unsigned button, unsigned buttons, unsigned modifiers, Vector<HTML::SelectedFile> files);

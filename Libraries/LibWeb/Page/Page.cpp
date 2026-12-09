@@ -765,6 +765,21 @@ EventResult Page::handle_keyup(UIEvents::KeyCode key, unsigned modifiers, u32 co
     return navigable->event_handler().handle_keyup(key, modifiers, code_point, repeat, physical_key);
 }
 
+void Page::perform_browser_keyboard_scroll_in_top_level_document(UIEvents::KeyCode key)
+{
+    if (!has_local_traversable())
+        return;
+    auto navigable = local_traversable();
+    auto document = navigable->active_document();
+    if (!document || !document->is_fully_active())
+        return;
+    navigable->adopt_pending_async_scroll_offsets(Compositing::AsyncScrollUpdateFreshness::Pushed);
+    // NB: The key's one press is released at once, which ends the scroll gesture, as a real key's release would.
+    auto& event_handler = navigable->event_handler();
+    event_handler.perform_scroll_key_default_action(*document, key, 0);
+    event_handler.release_held_scroll_key();
+}
+
 void Page::handle_gamepad_connected(Gamepad::GamepadDescription const& description)
 {
     for (auto const& root : local_roots())

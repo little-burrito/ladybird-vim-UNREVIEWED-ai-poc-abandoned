@@ -2626,6 +2626,12 @@ EventResult EventHandler::handle_keydown(UIEvents::KeyCode key, u32 modifiers, u
         }
     }
 
+    return perform_scroll_key_default_action(document, key, modifiers);
+}
+
+// The scroll that a key does by default, which is also what a key the browser keeps from the page does.
+EventResult EventHandler::perform_scroll_key_default_action(GC::Ref<DOM::Document> document, UIEvents::KeyCode key, u32 modifiers)
+{
     auto page_scroll_distance = page_scroll_distance_for_key_input();
 
     // The held key keeps the gesture of each box it scrolls in progress until it is released.

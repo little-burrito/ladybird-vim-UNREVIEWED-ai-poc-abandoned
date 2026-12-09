@@ -427,6 +427,7 @@ public:
     void did_describe_owners_of_visual_context_nodes(Badge<WebContentPage>, u64 structural_epoch, Vector<u32> const& spatial_node_indices, Vector<u32> const& effect_node_indices, Vector<String> const& owners);
     void did_not_dispatch_input_event_through_compositor(Badge<WebContentPage>, u64 event_id);
     void did_dispatch_input_event_through_compositor(Badge<WebContentPage>, u64 event_id, bool performed_default_action);
+    void did_not_perform_keyboard_scroll_in_compositor(Badge<WebContentPage>, Web::UIEvents::KeyCode);
     void discard_input_events_routed_through_lost_compositor(Badge<Application>);
     void handle_external_url(Badge<WebContentPage>, URL::URL, URL::Origin, bool has_transient_activation);
     void did_request_cursor_change(Badge<WebContentPage>, Gfx::Cursor);
@@ -1364,6 +1365,7 @@ protected:
     InputMethodState m_input_method_state;
 
     bool vim_blocks_input_method_text() const;
+    void perform_vim_scroll(Web::UIEvents::KeyCode arrow_key, u32 count);
     // Lets the browser handle a key event the page didn't, such as with its shortcuts.
     void finish_handling_key_event_unhandled_by_page(Web::KeyEvent const&);
     NonnullOwnPtr<VimController> m_vim_controller { make<VimController>() };

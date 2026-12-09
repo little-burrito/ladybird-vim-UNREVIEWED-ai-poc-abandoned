@@ -5,6 +5,8 @@
 endpoint CompositorPresentationServer
 {
     [RustReceiver] handle_and_dispatch_key_event(Web::CompositorContextId context_id, Web::KeyEvent event, bool allow_keyboard_scroll) =|
+    // Scrolls as the key would, without WebContent or the UI hearing of the key.
+    [RustReceiver] perform_keyboard_scroll(Web::CompositorContextId context_id, Web::KeyEvent event) =|
     [RustReceiver] handle_and_dispatch_pinch_event(Web::CompositorContextId context_id, Web::PinchEvent event) =|
     [RustReceiver] handle_and_dispatch_mouse_event(Web::CompositorContextId context_id, Web::MouseEvent event) =|
     [RustReceiver] presented_bitmap_ready_to_paint(Web::CompositorContextId context_id, i32 bitmap_id) =|

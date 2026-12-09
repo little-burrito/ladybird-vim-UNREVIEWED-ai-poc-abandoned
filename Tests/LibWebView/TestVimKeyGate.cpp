@@ -43,6 +43,10 @@ namespace {
 
 constexpr auto autofocus_page = VIM_KEY_GATE_PAGE("autofocus") ""sv;
 constexpr auto plain_page = VIM_KEY_GATE_PAGE("") ""sv;
+// The page also reports how far it has scrolled.
+constexpr auto tall_page = VIM_KEY_GATE_PAGE("")
+    "<div style=\"height:10000px\"></div>"
+    "<script>function probe_scroll(n) { document.title = n + \"|\" + scrollY; }</script>"sv;
 
 #undef VIM_KEY_GATE_PAGE
 
@@ -67,7 +71,7 @@ public:
     TestFixture(StringView name, Vim vim)
         : m_environment(name)
         , m_application(MUST(m_environment.create_application()))
-        , m_server([](StringView path) { return Test::PageResponse { .body = path == "/autofocus"sv ? autofocus_page : plain_page, .hold = path == "/held"sv }; })
+        , m_server([](StringView path) { return Test::PageResponse { .body = path == "/autofocus"sv ? autofocus_page : path == "/tall"sv ? tall_page : plain_page, .hold = path == "/held"sv }; })
     {
         WebView::Application::settings().set_vim_keybindings_enabled(vim == Vim::On);
 
@@ -106,7 +110,40 @@ public:
         return MUST(m_title.substring_from_byte_offset(prefix.bytes().size()));
     }
 
+    // How far the page has scrolled, once the scroll starts past the given offset and then comes to rest.
+    i32 settled_scroll_y(i32 past)
+    {
+        auto previous = scroll_y();
+        for (auto attempt = 0; attempt < 120; ++attempt) {
+            pause(AK::Duration::from_milliseconds(250));
+            auto current = scroll_y();
+            if (current > past && current == previous)
+                return current;
+            previous = current;
+        }
+        warnln("FAIL: the page did not scroll past {} and come to rest", past);
+        VERIFY_NOT_REACHED();
+    }
+
 private:
+    i32 scroll_y()
+    {
+        auto n = ++m_probes;
+        m_view->run_javascript(MUST(String::formatted("probe_scroll({})", n)));
+        auto prefix = MUST(String::formatted("{}|", n));
+        spin_until("the scroll probe"sv, [&] { return m_title.starts_with_bytes(prefix.bytes_as_string_view()); });
+        // NB: A scroll offset is fractional while a smooth scroll runs.
+        return static_cast<i32>(m_title.bytes_as_string_view().substring_view(prefix.bytes().size()).to_number<double>().value());
+    }
+
+    static void pause(AK::Duration duration)
+    {
+        IGNORE_USE_IN_ESCAPING_LAMBDA bool elapsed = false;
+        auto timer = Core::Timer::create_single_shot(duration, [&] { elapsed = true; });
+        timer->start();
+        spin_until("the pause"sv, [&] { return elapsed; });
+    }
+
     Test::HeadlessTestEnvironment m_environment;
     NonnullOwnPtr<Test::HeadlessApplication> m_application;
     Test::PageServer m_server;
@@ -403,5 +440,33 @@ TEST_CASE(navigation_resets_to_normal)
     fixture.wait_for_title("focused"sv);
 
     press_key(view, Web::UIEvents::KeyCode::Key_A, 'a');
+    expect_probe(fixture, "|"sv);
+}
+
+TEST_CASE(j_scrolls_page_and_page_sees_no_key)
+{
+    TestFixture fixture { "TestVimKeyGateScroll"sv, TestFixture::Vim::On };
+    auto& view = fixture.view();
+    fixture.load("/tall"sv);
+
+    press_key(view, Web::UIEvents::KeyCode::Key_J, 'j');
+    EXPECT(fixture.settled_scroll_y(0) > 0);
+    EXPECT(view.vim_mode() == WebView::VimMode::Normal);
+    expect_probe(fixture, "|"sv);
+}
+
+TEST_CASE(count_5j_scrolls_further_than_j)
+{
+    TestFixture fixture { "TestVimKeyGateScrollCount"sv, TestFixture::Vim::On };
+    auto& view = fixture.view();
+    fixture.load("/tall"sv);
+
+    press_key(view, Web::UIEvents::KeyCode::Key_J, 'j');
+    auto after_j = fixture.settled_scroll_y(0);
+
+    press_key(view, Web::UIEvents::KeyCode::Key_5, '5');
+    press_key(view, Web::UIEvents::KeyCode::Key_J, 'j');
+    auto after_5j = fixture.settled_scroll_y(after_j);
+    EXPECT(after_5j - after_j > after_j);
     expect_probe(fixture, "|"sv);
 }

@@ -84,6 +84,38 @@ impl CompositorCore {
         );
     }
 
+    // Scrolls as the key would, for a key that the UI keeps from the page: neither WebContent nor the UI hears of it.
+    pub fn perform_keyboard_scroll(&self, context_id: CompositorContextId, event: KeyEvent, now: MonotonicTime) {
+        let _entered = self.enter();
+
+        let context = self.context_if_present(context_id).expect("context exists");
+        let scroll_box = context.borrow().box_scrolled_for_key_event(&event);
+        if let Some(scroll_box) = scroll_box {
+            let end_event = context.borrow_mut().end_momentum_scrolling(scroll_box);
+            self.dispatch_scroll_fling_step(context_id, context, end_event, now);
+        }
+        let result = context.borrow_mut().handle_key_event(&event, now);
+        self.apply_context_update_result(context_id, context, &result);
+        self.publish_pending_async_scroll_updates(context);
+
+        // NB: Until WebContent publishes the keyboard scroll state of its latest frame, as after a load, the compositor
+        //     has no target to scroll for the press. As for a key the page gets, the main thread then scrolls for it, so
+        //     the press isn't lost. A press the compositor scrolled for, or panned the visual viewport for, stays its own.
+        if event.r#type == KeyEventType::KeyDown && (!result.accepted || result.key_found_nothing_to_scroll) {
+            let presentation_id = context
+                .borrow()
+                .bound_presentation()
+                .expect("a keyboard scroll comes from the presentation its context is bound to");
+            self.host.post_to_presentation(
+                presentation_id,
+                compositor_presentation_client::messages::DidNotPerformKeyboardScroll {
+                    context_id,
+                    key: event.key,
+                },
+            );
+        }
+    }
+
     pub fn handle_and_dispatch_mouse_event(
         &self,
         context_id: CompositorContextId,

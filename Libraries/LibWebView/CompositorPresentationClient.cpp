@@ -147,4 +147,10 @@ void CompositorPresentationClient::did_dispatch_input_event(Web::CompositorConte
         page->did_dispatch_input_event_through_compositor(event_id, performed_default_action);
 }
 
+void CompositorPresentationClient::did_not_perform_keyboard_scroll(Web::CompositorContextId context_id, Web::UIEvents::KeyCode key)
+{
+    if (auto* page = page_for_compositor_context_id(context_id))
+        page->did_not_perform_keyboard_scroll_in_compositor(key);
+}
+
 }

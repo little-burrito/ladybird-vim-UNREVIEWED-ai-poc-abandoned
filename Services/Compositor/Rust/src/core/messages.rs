@@ -31,8 +31,9 @@ use libcompositing_rust::ipc_types::compositor_control_server::messages::{
 };
 use libcompositing_rust::ipc_types::compositor_presentation_client::messages::DidNotDispatchInputEvent;
 use libcompositing_rust::ipc_types::compositor_presentation_server::messages::{
-    HandleAndDispatchKeyEvent, HandleAndDispatchMouseEvent, HandleAndDispatchPinchEvent, PresentedBitmapReadyToPaint,
-    SetClientGpuPresentationCapability, SetReducesMotion, SetScrollbarTrackPressJumps, SetScrollbarsAlwaysShown,
+    HandleAndDispatchKeyEvent, HandleAndDispatchMouseEvent, HandleAndDispatchPinchEvent, PerformKeyboardScroll,
+    PresentedBitmapReadyToPaint, SetClientGpuPresentationCapability, SetReducesMotion, SetScrollbarTrackPressJumps,
+    SetScrollbarsAlwaysShown,
 };
 use libcompositing_rust::ipc_types::compositor_web_content_server::messages::{
     ApplyScrollRequests, BeginInputTraceForTesting, BeginInputTraceForTestingResponse,
@@ -1079,6 +1080,19 @@ impl compositor_presentation_server::Stub for MessagesFromPresentation<'_> {
                 message.allow_keyboard_scroll,
                 self.now,
             );
+        }
+        Ok(())
+    }
+
+    fn perform_keyboard_scroll(&mut self, message: PerformKeyboardScroll) -> Result<(), Misbehavior> {
+        if !is_valid_key_event(&message.event) {
+            return Err(Misbehavior("Invalid key event"));
+        }
+        // NB: The UI awaits no answer, so a context bound elsewhere just doesn't scroll. It hears back only of a press
+        //     the compositor could not scroll for.
+        if self.core.is_bound_to(message.context_id, self.presentation_id) {
+            self.core
+                .perform_keyboard_scroll(message.context_id, message.event, self.now);
         }
         Ok(())
     }

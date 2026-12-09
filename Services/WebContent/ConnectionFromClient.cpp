@@ -3285,6 +3285,12 @@ void ConnectionFromClient::find_in_page_end(Web::PageId page_id)
     page->page().find_in_page_end();
 }
 
+void ConnectionFromClient::perform_keyboard_scroll_in_top_level_document(Web::PageId page_id, Web::UIEvents::KeyCode key)
+{
+    if (auto page = this->page(page_id); page.has_value())
+        page->page().perform_browser_keyboard_scroll_in_top_level_document(key);
+}
+
 void ConnectionFromClient::paste(Web::PageId page_id, Utf16String text)
 {
     if (auto page = this->page(page_id); page.has_value()) {

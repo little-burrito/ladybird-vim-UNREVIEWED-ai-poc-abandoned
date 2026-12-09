@@ -3819,6 +3819,29 @@ bool ViewImplementation::vim_active() const
     return !site.has_value() || Application::settings().vim_keybindings_enabled_for_site(*site);
 }
 
+// Scrolls as the arrow key would, count times, without the page or the UI hearing of a key.
+void ViewImplementation::perform_vim_scroll(Web::UIEvents::KeyCode arrow_key, u32 count)
+{
+    // The key stays held through its presses, and its one release ends the scroll gesture, as a real key's would.
+    for (u32 i = 0; i < count; ++i) {
+        if (!page().perform_keyboard_scroll({ .type = Web::KeyEvent::Type::KeyDown, .key = arrow_key })) {
+            static bool s_logged_unavailable = false;
+            if (!exchange(s_logged_unavailable, true))
+                dbgln("Vim keybindings can't scroll: the compositor is not available");
+            return;
+        }
+    }
+    page().perform_keyboard_scroll({ .type = Web::KeyEvent::Type::KeyUp, .key = arrow_key });
+}
+
+// The compositor had no keyboard scroll state to scroll for a press by yet, as after a load, so WebContent scrolls for
+// it, as it would for the key's default action. The compositor only scrolls the top-level document, so WebContent scrolls
+// the top-level document too.
+void ViewImplementation::did_not_perform_keyboard_scroll_in_compositor(Badge<WebContentPage>, Web::UIEvents::KeyCode scroll_key)
+{
+    page().async_perform_keyboard_scroll_in_top_level_document(scroll_key);
+}
+
 void ViewImplementation::did_execute_vim_command(VimCommand const& command)
 {
     switch (command.type) {
@@ -3826,9 +3849,11 @@ void ViewImplementation::did_execute_vim_command(VimCommand const& command)
         if (is_loading())
             stop_loading();
         break;
-    // FIXME: Carry out scrolling and hints once WebContent and the compositor can do them for us.
     case VimCommand::Type::ScrollDown:
     case VimCommand::Type::ScrollUp:
+        perform_vim_scroll(command.type == VimCommand::Type::ScrollDown ? Web::UIEvents::KeyCode::Key_Down : Web::UIEvents::KeyCode::Key_Up, command.count);
+        break;
+    // FIXME: Carry out hints once WebContent can do them for us.
     case VimCommand::Type::StartHints:
     case VimCommand::Type::ActivateHint:
     case VimCommand::Type::CancelHints:

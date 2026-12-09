@@ -1721,6 +1721,16 @@ bool Application::handle_and_dispatch_key_event_in_compositor(Web::CompositorCon
     return true;
 }
 
+bool Application::perform_keyboard_scroll_in_compositor(Web::CompositorContextId context_id, Web::KeyEvent const& event)
+{
+    if (!can_send_compositor_process_ipc(m_compositor_presentation_client))
+        return false;
+    VERIFY(m_compositor_presentation_client);
+
+    m_compositor_presentation_client->async_perform_keyboard_scroll(context_id, event.clone_without_browser_data());
+    return true;
+}
+
 bool Application::handle_and_dispatch_pinch_event_in_compositor(Web::CompositorContextId context_id, Web::PinchEvent const& event)
 {
     if (!can_send_compositor_process_ipc(m_compositor_presentation_client))
