@@ -113,6 +113,19 @@ constexpr auto hints_page = "<!DOCTYPE html>"
 constexpr auto blank_hint_page = "<!DOCTYPE html>"
     "<a href=\"/autofocus\" target=\"_blank\" style=\"position:absolute;left:10px;top:10px\">blank</a>"sv;
 
+// A page that can make itself fullscreen, and reports when it has entered and left fullscreen.
+constexpr auto fullscreen_page = VIM_KEY_GATE_PAGE("")
+    "<script>"
+    "function enter_fullscreen() {"
+    "    internals.grantTransientActivation();"
+    "    document.documentElement.requestFullscreen().then(() => { document.title = \"fullscreen\"; });"
+    "}"
+    "document.addEventListener(\"fullscreenchange\", () => {"
+    "    if (!document.fullscreenElement)"
+    "        document.title = \"left fullscreen\";"
+    "});"
+    "</script>"sv;
+
 #undef VIM_KEY_GATE_TALL_PAGE
 #undef VIM_KEY_GATE_PAGE
 
@@ -161,7 +174,7 @@ public:
     TestFixture(StringView name, Vim vim, Input input = Input::MaySynthesize)
         : m_environment(name)
         , m_application(create_application(m_environment, input))
-        , m_server([](StringView path) { return Test::PageResponse { .body = path == "/autofocus"sv ? autofocus_page : path == "/tall"sv ? tall_page : path == "/tall-autofocus"sv ? tall_autofocus_page : path == "/tall-frame"sv ? tall_frame_page : path == "/hints"sv ? hints_page : path == "/blank-hint"sv ? blank_hint_page : path == "/cross-site-frame"sv ? cross_site_frame_page : path == "/cross-site-tall"sv ? cross_site_tall_page : plain_page, .hold = path == "/held"sv }; })
+        , m_server([](StringView path) { return Test::PageResponse { .body = path == "/autofocus"sv ? autofocus_page : path == "/tall"sv ? tall_page : path == "/tall-autofocus"sv ? tall_autofocus_page : path == "/tall-frame"sv ? tall_frame_page : path == "/hints"sv ? hints_page : path == "/blank-hint"sv ? blank_hint_page : path == "/cross-site-frame"sv ? cross_site_frame_page : path == "/cross-site-tall"sv ? cross_site_tall_page : path == "/fullscreen"sv ? fullscreen_page : plain_page, .hold = path == "/held"sv }; })
     {
         WebView::Application::settings().set_vim_keybindings_enabled(vim == Vim::On);
 
@@ -808,4 +821,22 @@ TEST_CASE(mouse_down_cancels_hints)
     });
     EXPECT(view.vim_mode() == WebView::VimMode::Normal);
     EXPECT(!hints.showing());
+}
+
+// Escape never reaches the page in normal mode, so the view exits fullscreen for it, as the page would have.
+TEST_CASE(escape_exits_fullscreen_in_normal_mode)
+{
+    TestFixture fixture { "TestVimKeyGateEscapeFullscreen"sv, TestFixture::Vim::On };
+    auto& view = fixture.view();
+    fixture.load("/fullscreen"sv);
+
+    view.run_javascript("enter_fullscreen()"_string);
+    fixture.wait_for_title("fullscreen"sv);
+    spin_until("the fullscreen viewport"sv, [&] { return view.is_fullscreen() == Web::ViewportIsFullscreen::Yes; });
+    EXPECT(view.vim_mode() == WebView::VimMode::Normal);
+
+    press_escape(view);
+    fixture.wait_for_title("left fullscreen"sv);
+    EXPECT(view.vim_mode() == WebView::VimMode::Normal);
+    expect_probe(fixture, "|"sv);
 }

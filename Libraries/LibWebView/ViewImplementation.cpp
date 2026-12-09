@@ -1631,6 +1631,16 @@ void ViewImplementation::enqueue_input_event(Web::InputEvent event)
     if (m_has_picture_in_picture_controls && mouse_event && !mouse_event->pointer_data.ptr() && handle_picture_in_picture_controls_mouse_event(*mouse_event))
         return;
 
+    // With vim keybindings, Escape never reaches the page, which would take it to exit fullscreen before anything else.
+    // So the view exits fullscreen itself, as it does for the unlock gesture, and neither the page nor the vim mode
+    // hears of the key. In hint mode, Escape hides the hints first.
+    if (key_event && key_event->type == Web::KeyEvent::Type::KeyDown && key_event->key == Web::UIEvents::KeyCode::Key_Escape
+        && m_is_fullscreen == Web::ViewportIsFullscreen::Yes && vim_active() && m_vim_controller->mode() != VimMode::Hint) {
+        exit_fullscreen();
+        m_swallows_escape_key_up = true;
+        return;
+    }
+
     // With vim keybindings, the browser owns every key outside insert mode. A key it keeps never reaches the page, and
     // neither does the release of a key whose press it kept, even once vim keybindings are off.
     // NB: A click into a field enters insert mode only when WebContent reports the focus, so keys typed before that
