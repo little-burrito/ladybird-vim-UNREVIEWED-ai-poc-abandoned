@@ -786,3 +786,26 @@ TEST_CASE(wheel_cancels_hints)
     EXPECT(view.vim_mode() == WebView::VimMode::Normal);
     EXPECT(!hints.showing());
 }
+
+// A press picks what it hits rather than a hint, which lets it through to the page.
+TEST_CASE(mouse_down_cancels_hints)
+{
+    TestFixture fixture { "TestVimKeyGateHintMouseDown"sv, TestFixture::Vim::On };
+    auto& view = fixture.view();
+    fixture.load("/hints"sv);
+    HintRecorder hints { view };
+
+    start_hints(view, hints);
+    Web::DevicePixelPoint position { 400, 300 };
+    view.enqueue_input_event(Web::MouseEvent {
+        .type = Web::MouseEvent::Type::MouseDown,
+        .position = position,
+        .screen_position = position,
+        .button = Web::UIEvents::MouseButton::Primary,
+        .buttons = Web::UIEvents::MouseButton::Primary,
+        .click_count = 1,
+        .browser_data = nullptr,
+    });
+    EXPECT(view.vim_mode() == WebView::VimMode::Normal);
+    EXPECT(!hints.showing());
+}

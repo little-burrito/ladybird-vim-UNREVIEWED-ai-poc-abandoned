@@ -1652,8 +1652,9 @@ void ViewImplementation::enqueue_input_event(Web::InputEvent event)
             return;
     }
 
-    // Scrolling moves the targets away from their hints.
-    if (mouse_event && mouse_event->type == Web::MouseEvent::Type::MouseWheel && m_vim_controller->mode() == VimMode::Hint)
+    // Scrolling moves the targets away from their hints, and a press picks what it hits instead. The hints let every
+    // press through, so none is on a hint.
+    if (mouse_event && first_is_one_of(mouse_event->type, Web::MouseEvent::Type::MouseWheel, Web::MouseEvent::Type::MouseDown) && m_vim_controller->mode() == VimMode::Hint)
         m_vim_controller->reset();
 
     if (key_event && key_event->type == Web::KeyEvent::Type::KeyDown)
