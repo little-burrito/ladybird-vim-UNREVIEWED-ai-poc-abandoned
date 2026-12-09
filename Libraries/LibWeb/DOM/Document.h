@@ -273,6 +273,7 @@ enum class InvalidateLayoutTreeReason {
     X(ViewTimelineSource, false)                    \
     X(ViewTransitionCapture, false)                 \
     X(ViewTransitionPseudoElementStyles, false)     \
+    X(VimHintTargets, false)                        \
     X(WindowInnerSize, true)                        \
     X(WindowScroll, false)
 

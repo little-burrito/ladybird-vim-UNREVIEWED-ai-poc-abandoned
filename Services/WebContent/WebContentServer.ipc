@@ -72,6 +72,7 @@
 #include <LibWebCommon/WebView/DOMNodeProperties.h>
 #include <LibWebCommon/WebView/Debugger.h>
 #include <LibWebCommon/WebView/DictionaryLookup.h>
+#include <LibWebCommon/WebView/HintTarget.h>
 #include <LibWebCommon/Permissions/Permissions.h>
 #include <LibWebCommon/WebAuthentication/AuthenticatorMessages.h>
 #include <LibWebCommon/WebView/Geolocation.h>
@@ -270,6 +271,10 @@ endpoint WebContentServer routed by Web::PageId page_id
     find_in_page_next_match(Web::PageId page_id) =|
     find_in_page_previous_match(Web::PageId page_id) =|
     find_in_page_end(Web::PageId page_id) =|
+
+    collect_hint_targets(Web::PageId page_id, u64 request_id) =|
+    activate_hint_target(Web::PageId page_id, Web::UniqueNodeID node_id, bool open_in_new_tab) =|
+    clear_hint_scroll_target(Web::PageId page_id) =|
     perform_keyboard_scroll_in_top_level_document(Web::PageId page_id, Web::UIEvents::KeyCode key) =|
 
     set_content_blocking_policy(Web::PageId page_id, bool enabled, Vector<String> disabled_sites) =|

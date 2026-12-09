@@ -1,0 +1,21 @@
+// Copyright (c) 2026-present, the Ladybird developers.
+
+// NB: The IPC compiler cannot check that each struct here lists every field of its C++ type. A field left out
+//     here does not cross IPC.
+
+#include <LibWebCommon/WebView/HintTarget.h>
+
+[ExistingCpp]
+enum WebView::HintTargetKind : u8 {
+    Clickable,
+    Editable,
+    Scrollable,
+}
+
+[ExistingCpp]
+struct WebView::HintTarget {
+    Web::UniqueNodeID node_id;
+    WebView::HintTargetKind kind;
+    Web::DevicePixelRect rect;
+    bool is_link;
+}

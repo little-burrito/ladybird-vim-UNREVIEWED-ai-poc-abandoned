@@ -1,0 +1,11 @@
+clickable a#link
+clickable button#button
+editable input#text
+clickable input#checkbox
+editable div#editable
+scrollable div#scroller
+scroll target: viewport
+scroll target after activating scroller: div#scroller
+text input focused: true
+button clicked
+scroll target after clicking button: viewport

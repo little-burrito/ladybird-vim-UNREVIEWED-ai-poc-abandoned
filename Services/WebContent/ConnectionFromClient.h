@@ -359,6 +359,10 @@ private:
     virtual void find_in_page_next_match(Web::PageId page_id) override;
     virtual void find_in_page_previous_match(Web::PageId page_id) override;
     virtual void find_in_page_end(Web::PageId page_id) override;
+
+    virtual void collect_hint_targets(Web::PageId page_id, u64 request_id) override;
+    virtual void activate_hint_target(Web::PageId page_id, Web::UniqueNodeID node_id, bool open_in_new_tab) override;
+    virtual void clear_hint_scroll_target(Web::PageId page_id) override;
     virtual void perform_keyboard_scroll_in_top_level_document(Web::PageId page_id, Web::UIEvents::KeyCode key) override;
 
     virtual void paste(Web::PageId page_id, Utf16String text) override;

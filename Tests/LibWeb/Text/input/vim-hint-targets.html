@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<style>
+    body {
+        height: 2000px;
+    }
+    .at {
+        position: absolute;
+    }
+</style>
+<a id="link" class="at" href="#link" style="left: 300px; top: 10px">Link</a>
+<button id="button" class="at" style="left: 300px; top: 50px">Button</button>
+<input id="text" class="at" type="text" style="left: 300px; top: 90px">
+<input id="checkbox" class="at" type="checkbox" style="left: 300px; top: 130px">
+<div id="editable" class="at" contenteditable style="left: 300px; top: 170px; width: 100px; height: 20px">Editable</div>
+<div id="scroller" class="at" style="left: 300px; top: 210px; width: 100px; height: 50px; overflow: auto">
+    <div style="height: 200px">Content</div>
+</div>
+<a id="far" class="at" href="#far" style="left: 300px; top: 1500px">Far</a>
+<button id="hidden" class="at" style="left: 500px; top: 10px; visibility: hidden">Hidden</button>
+<a id="covered" class="at" href="#covered" style="left: 500px; top: 50px">Covered</a>
+<div id="cover" class="at" style="left: 490px; top: 40px; width: 100px; height: 40px; background: white"></div>
+<button id="disabled" class="at" style="left: 500px; top: 100px" disabled>Disabled</button>
+<script src="include.js"></script>
+<script>
+    function indexOfTarget(element) {
+        return JSON.parse(internals.vimHintTargets()).findIndex(target => target.element === element);
+    }
+
+    asyncTest(done => {
+        requestAnimationFrame(() => {
+            const targets = JSON.parse(internals.vimHintTargets());
+            targets.sort((a, b) => a.y - b.y || a.x - b.x);
+            for (const target of targets)
+                println(`${target.kind} ${target.element}`);
+
+            println(`scroll target: ${internals.vimKeyboardScrollTarget()}`);
+            internals.activateVimHintTarget(indexOfTarget("div#scroller"), false);
+            println(`scroll target after activating scroller: ${internals.vimKeyboardScrollTarget()}`);
+
+            internals.activateVimHintTarget(indexOfTarget("input#text"), false);
+            println(`text input focused: ${document.activeElement === document.getElementById("text")}`);
+
+            document.getElementById("button").addEventListener("click", () => println("button clicked"));
+            internals.activateVimHintTarget(indexOfTarget("button#button"), false);
+            println(`scroll target after clicking button: ${internals.vimKeyboardScrollTarget()}`);
+            done();
+        });
+    });
+</script>

@@ -112,6 +112,7 @@
 #include <LibWeb/MediaSession/MediaSession.h>
 #include <LibWeb/NotificationsAPI/Notification.h>
 #include <LibWeb/Page/EventHandler.h>
+#include <LibWeb/Page/HintTargets.h>
 #include <LibWeb/Page/Page.h>
 #include <LibWeb/Painting/BoxViews.h>
 #include <LibWeb/Painting/DocumentPaintState.h>
@@ -3919,6 +3920,73 @@ void Internals::set_page_focus(bool has_focus)
 Vector<String> Internals::editable_focus_log()
 {
     return page().take_editable_focus_log_for_testing();
+}
+
+static StringView hint_target_kind_name(WebView::HintTargetKind kind)
+{
+    switch (kind) {
+    case WebView::HintTargetKind::Clickable:
+        return "clickable"sv;
+    case WebView::HintTargetKind::Editable:
+        return "editable"sv;
+    case WebView::HintTargetKind::Scrollable:
+        return "scrollable"sv;
+    }
+    VERIFY_NOT_REACHED();
+}
+
+static String tag_and_id(DOM::Element const& element)
+{
+    StringBuilder builder;
+    builder.append(element.local_name().view());
+    if (auto const& id = element.id(); id.has_value()) {
+        builder.append('#');
+        builder.append(id->view());
+    }
+    return builder.to_string_without_validation();
+}
+
+String Internals::vim_hint_targets()
+{
+    JsonArray array;
+    for (auto const& target : collect_hint_targets(page())) {
+        auto const* element = as_if<DOM::Element>(DOM::Node::from_unique_id(target.node_id));
+        if (!element)
+            continue;
+        JsonObject object;
+        object.set("kind"sv, hint_target_kind_name(target.kind));
+        object.set("element"sv, tag_and_id(*element));
+        object.set("x"sv, target.rect.x().value());
+        object.set("y"sv, target.rect.y().value());
+        object.set("width"sv, target.rect.width().value());
+        object.set("height"sv, target.rect.height().value());
+        object.set("isLink"sv, target.is_link);
+        array.must_append(move(object));
+    }
+    return array.serialized();
+}
+
+void Internals::activate_vim_hint_target(WebIDL::UnsignedLong index, bool new_tab)
+{
+    auto targets = collect_hint_targets(page());
+    if (index >= targets.size())
+        return;
+    activate_hint_target(page(), targets[index].node_id, new_tab);
+}
+
+String Internals::vim_keyboard_scroll_target()
+{
+    auto& page = this->page();
+    if (!page.has_local_traversable())
+        return "none"_string;
+    auto target = page.local_traversable()->event_handler().keyboard_scroll_snapshot().state.target;
+    if (!target.has_value())
+        return "none"_string;
+    if (target->kind == AsyncScrollNodeKind::Viewport)
+        return "viewport"_string;
+    if (auto const* element = as_if<DOM::Element>(DOM::Node::from_unique_id(target->node_id)))
+        return tag_and_id(*element);
+    return "none"_string;
 }
 
 void Internals::set_system_visibility_state(Utf16String const& state)

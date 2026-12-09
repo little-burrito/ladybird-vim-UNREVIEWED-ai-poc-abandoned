@@ -87,6 +87,7 @@
 #include <LibWeb/Loader/ResourceLoader.h>
 #include <LibWeb/Loader/SourceHighlighter.h>
 #include <LibWeb/Namespace.h>
+#include <LibWeb/Page/HintTargets.h>
 #include <LibWeb/Page/RenderingStats.h>
 #include <LibWeb/Painting/BoxViews.h>
 #include <LibWeb/Painting/DocumentPaintState.h>
@@ -3283,6 +3284,29 @@ void ConnectionFromClient::find_in_page_end(Web::PageId page_id)
         return;
 
     page->page().find_in_page_end();
+}
+
+void ConnectionFromClient::collect_hint_targets(Web::PageId page_id, u64 request_id)
+{
+    auto page = this->page(page_id);
+    if (!page.has_value()) {
+        async_did_collect_hint_targets(page_id, request_id, {});
+        return;
+    }
+
+    async_did_collect_hint_targets(page_id, request_id, Web::collect_hint_targets(page->page()));
+}
+
+void ConnectionFromClient::activate_hint_target(Web::PageId page_id, Web::UniqueNodeID node_id, bool open_in_new_tab)
+{
+    if (auto page = this->page(page_id); page.has_value())
+        Web::activate_hint_target(page->page(), node_id, open_in_new_tab);
+}
+
+void ConnectionFromClient::clear_hint_scroll_target(Web::PageId page_id)
+{
+    if (auto page = this->page(page_id); page.has_value())
+        Web::clear_hint_scroll_target(page->page());
 }
 
 void ConnectionFromClient::perform_keyboard_scroll_in_top_level_document(Web::PageId page_id, Web::UIEvents::KeyCode key)

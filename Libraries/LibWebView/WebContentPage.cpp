@@ -2616,6 +2616,11 @@ void WebContentPage::did_change_editable_focus(bool blurred_editable, bool focus
         view->did_change_editable_focus(blurred_editable, focused_editable_by_user);
 }
 
+void WebContentPage::did_collect_hint_targets(u64, Vector<HintTarget>)
+{
+    // NB: Nothing asks for hint targets yet.
+}
+
 void WebContentPage::did_request_show_notification(u64 notification_id, Web::HTML::CrossProcessId document_id, Web::NotificationsAPI::NotificationData data, Optional<Gfx::ShareableBitmap> icon)
 {
     // The UI process shows a notification only for a document it knows the user let notify, read from its own store

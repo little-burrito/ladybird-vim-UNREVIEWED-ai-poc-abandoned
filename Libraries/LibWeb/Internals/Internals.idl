@@ -556,6 +556,13 @@ interface Internals {
     // element lost focus, and "focus-by-user" when the user focused one with the pointer, the keyboard or a click on a
     // label.
     sequence<DOMString> editableFocusLog();
+    // The vim hint targets of the page as a JSON array, in the order the vim mode gets them: each with its kind, the
+    // tag and id of its element, the part of it the viewport shows in device pixels, and whether it is a link.
+    DOMString vimHintTargets();
+    // Activates the vim hint target at the index in vimHintTargets(), as the vim mode does.
+    undefined activateVimHintTarget(unsigned long index, boolean newTab);
+    // The box scroll keys scroll: "viewport", "tag#id" of its element, or "none".
+    DOMString vimKeyboardScrollTarget();
     // Simulates the page being shown or hidden (e.g. switching to another tab). Accepts "visible" or "hidden".
     undefined setSystemVisibilityState(DOMString state);
     // Overrides the interval between the wake-ups a hidden document holds its delayed timers back to (1000 ms by default).

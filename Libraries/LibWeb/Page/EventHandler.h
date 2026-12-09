@@ -133,6 +133,9 @@ public:
         GC::Weak<DOM::Node> scroll_target;
     };
     KeyboardScrollSnapshot keyboard_scroll_snapshot() const;
+    // The node a vim hint picked for scroll keys, which they scroll in place of the one they would otherwise.
+    void set_hint_scroll_target(GC::Ptr<DOM::Node> node) { m_hint_scroll_target = node; }
+    GC::Ptr<DOM::Node> hint_scroll_target() const { return m_hint_scroll_target.ptr(); }
     EventResult handle_keyup(UIEvents::KeyCode, unsigned modifiers, u32 code_point, bool repeat, UIEvents::KeyCode physical_key = UIEvents::KeyCode::Key_Invalid);
     // Scrolls as the key does by default, with no key event fired. A scroll it starts is held until the key's release.
     EventResult perform_scroll_key_default_action(GC::Ref<DOM::Document>, UIEvents::KeyCode, u32 modifiers);
@@ -196,6 +199,8 @@ public:
 
     // For a held key whose release will not reach the page, as when the window loses focus.
     void release_held_scroll_key();
+
+    void run_activation_behavior(DOM::Node const&, unsigned button, unsigned modifiers);
 
     void clear_per_test_input_state();
     void clear_hover_for_next_test();
@@ -306,7 +311,6 @@ private:
     GC::Ptr<DOM::Node> focus_candidate_for_position(Layout::BegunRead const& read, CSSPixelPoint) const;
 
     void run_mousedown_default_actions(Layout::BegunRead const& read, DOM::Document&, CSSPixelPoint visual_viewport_position, CSSPixelPoint screen_position, unsigned button, unsigned modifiers, int click_count, bool press_is_locked);
-    void run_activation_behavior(DOM::Node const&, unsigned button, unsigned modifiers);
 
     void maybe_show_context_menu(GC::Ref<DOM::Node>, MouseEventCoordinates const&, CSSPixelPoint screen_position, CSSPixelPoint viewport_position, unsigned buttons, unsigned modifiers);
     void show_context_menu(GC::Ref<DOM::Node>, CSSPixelPoint viewport_position, unsigned modifiers, Optional<MouseEventCoordinates const&> = {});
@@ -410,6 +414,7 @@ private:
     GC::Ptr<DOM::Node> m_legacy_mouse_boundary_ancestor_in_dispatch;
 
     GC::Weak<DOM::Node> m_last_mousedown_target;
+    GC::Weak<DOM::Node> m_hint_scroll_target;
     GC::Weak<DOM::Node> m_mousedown_target;
     bool m_mousedown_was_locked { false };
     GC::Weak<HTML::LocalNavigable> m_nested_navigable_under_pointer;
