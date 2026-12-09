@@ -63,6 +63,7 @@ private:
     virtual void permission_settings_changed(Web::Permissions::PermissionName) override { broadcast_settings_change(); }
     virtual void background_networking_settings_changed() override { broadcast_settings_change(); }
     virtual void content_blocker_settings_changed() override { broadcast_settings_change(); }
+    virtual void vim_keybindings_settings_changed() override { broadcast_settings_change(); }
     virtual void save_failure_changed() override { broadcast_settings_change(); }
 
     void load_features();
@@ -115,6 +116,8 @@ private:
     void update_content_blocker_lists(JsonValue const&);
     void set_content_blocker_enabled(JsonValue const&);
     void set_content_blocker_enabled_for_site(JsonValue const&);
+    void set_vim_keybindings_enabled(JsonValue const&);
+    void set_vim_keybindings_enabled_for_site(JsonValue const&);
     void set_content_blocker_list_enabled(JsonValue const&);
     void add_custom_content_blocker_subscription(JsonValue const&);
     void remove_content_blocker_list(JsonValue const&);

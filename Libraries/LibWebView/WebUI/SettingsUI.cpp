@@ -108,6 +108,12 @@ void SettingsUI::register_interfaces()
     register_interface("setContentBlockerEnabledForSite"sv, [this](auto const& data) {
         set_content_blocker_enabled_for_site(data);
     });
+    register_interface("setVimKeybindingsEnabled"sv, [this](auto const& data) {
+        set_vim_keybindings_enabled(data);
+    });
+    register_interface("setVimKeybindingsEnabledForSite"sv, [this](auto const& data) {
+        set_vim_keybindings_enabled_for_site(data);
+    });
     register_interface("setContentBlockerListEnabled"sv, [this](auto const& data) {
         set_content_blocker_list_enabled(data);
     });
@@ -881,6 +887,28 @@ void SettingsUI::set_content_blocker_enabled_for_site(JsonValue const& value)
 
     if (auto result = Application::settings().set_content_blocker_enabled_for_site(*site, *enabled); result.is_error())
         dbgln("Unable to change content blocking for {}: {}", *site, result.error());
+}
+
+void SettingsUI::set_vim_keybindings_enabled(JsonValue const& enabled)
+{
+    if (!enabled.is_bool())
+        return;
+
+    Application::settings().set_vim_keybindings_enabled(enabled.as_bool());
+}
+
+void SettingsUI::set_vim_keybindings_enabled_for_site(JsonValue const& value)
+{
+    if (!value.is_object())
+        return;
+
+    auto site = value.as_object().get_string("site"sv);
+    auto enabled = value.as_object().get_bool("enabled"sv);
+    if (!site.has_value() || !enabled.has_value())
+        return;
+
+    if (auto result = Application::settings().set_vim_keybindings_enabled_for_site(*site, *enabled); result.is_error())
+        dbgln("Unable to change vim keybindings for {}: {}", *site, result.error());
 }
 
 void SettingsUI::set_content_blocker_list_enabled(JsonValue const& value)

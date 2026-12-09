@@ -41,6 +41,8 @@ static Ladybird::SiteSettingsPopover::Site site_for(String host = "example.com"_
         .favicon = {},
         .content_blocking = {},
         .permissions = {},
+        .vim_keybindings_site = {},
+        .vim_keybindings_unavailable_reason = {},
     };
 }
 

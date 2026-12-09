@@ -57,6 +57,9 @@ public:
     void follow_bookmark_popover(QWidget&);
     void follow_translation_menu(QWidget&);
     void set_zoom_action(QAction*);
+    // The vim mode stands in the field, before the zoom level, while vim keybindings are on for the page. It only shows
+    // the mode, and a click on it opens the site settings, where they are turned off.
+    void set_vim_mode_indicator(Optional<QString> mode);
     // The translate button stands in the field, before the bookmark star, while the page can be translated.
     void set_translate_action(QAction*);
     QWidget& translate_button() const;
@@ -122,6 +125,7 @@ private:
     void update_location_icon();
     void update_editing_icon();
     void update_zoom_indicator();
+    void update_vim_mode_indicator();
     void update_translate_button();
     void update_in_use_chip_icons();
     void update_focus_ring(qreal opacity);
@@ -157,6 +161,8 @@ private:
     QToolButton* m_zoom_indicator_button { nullptr };
     QGraphicsOpacityEffect* m_zoom_indicator_opacity { nullptr };
     QVariantAnimation* m_zoom_indicator_fade { nullptr };
+    QToolButton* m_vim_mode_indicator { nullptr };
+    Optional<QString> m_vim_mode;
     InUseChip* m_location_in_use_chip { nullptr };
     InUseChip* m_microphone_in_use_chip { nullptr };
     InUseChip* m_camera_in_use_chip { nullptr };

@@ -1269,6 +1269,25 @@
                         </div>
                     </div>
                 </div>
+                <h3 class="card-title">Vim keybindings</h3>
+                <div class="card">
+                    <div class="card-body">
+                        <div class="card-group inline-container control-row">
+                            <label for="enable-vim-keybindings">
+                                Use vim keybindings
+                                <p class="description">
+                                    Move around pages with keys such as h, j, k, l and f. The mode shows in the address
+                                    bar, and the site settings turn it off for one site.
+                                </p>
+                            </label>
+                            <input id="enable-vim-keybindings" type="checkbox" switch />
+                        </div>
+                        <div id="vim-keybindings-disabled-sites-section" class="card-group list-section" hidden>
+                            <div class="list-heading"><span>Turned off on</span></div>
+                            <div id="vim-keybindings-disabled-sites" class="boxed-list"></div>
+                        </div>
+                    </div>
+                </div>
             </div>
 
             <div class="tab-panel" id="tab-memory" data-title="Memory">
@@ -1855,6 +1874,7 @@
         <script src="resource://ladybird/about-pages/settings/services.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/startup.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/tabs.js" type="module"></script>
+        <script src="resource://ladybird/about-pages/settings/vim-keybindings.js" type="module"></script>
 
         <script type="module">
             import { tabForDeepLink } from "resource://ladybird/about-pages/settings/dialog-deep-link.js";

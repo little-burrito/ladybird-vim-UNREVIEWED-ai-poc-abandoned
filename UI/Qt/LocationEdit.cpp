@@ -437,6 +437,20 @@ LocationEdit::LocationEdit(QWidget* parent, WebView::Settings& settings, Nonnull
             on_zoom_requested();
     });
 
+    m_vim_mode_indicator = new QToolButton(this);
+    m_vim_mode_indicator->setObjectName("LadybirdLocationVimModeIndicator");
+    m_vim_mode_indicator->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    m_vim_mode_indicator->setFixedHeight(LOCATION_PILL_HEIGHT);
+    m_vim_mode_indicator->setAutoRaise(true);
+    m_vim_mode_indicator->setFocusPolicy(Qt::NoFocus);
+    m_vim_mode_indicator->setCursor(Qt::ArrowCursor);
+    m_vim_mode_indicator->setToolTip("Vim keybindings. Click to change them for this site.");
+    m_vim_mode_indicator->hide();
+    connect(m_vim_mode_indicator, &QToolButton::clicked, this, [this] {
+        if (on_site_settings_requested)
+            on_site_settings_requested();
+    });
+
     m_location_in_use_chip = new InUseChip(this, ChromeIcon::Location, "Using your location", "This page is using your location");
     m_microphone_in_use_chip = new InUseChip(this, ChromeIcon::Microphone, "Using your microphone", "This page is using your microphone");
     m_camera_in_use_chip = new InUseChip(this, ChromeIcon::Camera, "Using your camera", "This page is using your camera");
@@ -452,7 +466,7 @@ LocationEdit::LocationEdit(QWidget* parent, WebView::Settings& settings, Nonnull
     }
     update_in_use_chip_icons();
 
-    for (auto* button : { m_leading_icon_button, m_trailing_action_button, m_translate_button, m_zoom_indicator_button, static_cast<QToolButton*>(m_location_in_use_chip), static_cast<QToolButton*>(m_microphone_in_use_chip), static_cast<QToolButton*>(m_camera_in_use_chip) })
+    for (auto* button : { m_leading_icon_button, m_trailing_action_button, m_translate_button, m_zoom_indicator_button, m_vim_mode_indicator, static_cast<QToolButton*>(m_location_in_use_chip), static_cast<QToolButton*>(m_microphone_in_use_chip), static_cast<QToolButton*>(m_camera_in_use_chip) })
         button->installEventFilter(this);
 
     update_text_margins();
@@ -634,6 +648,7 @@ void LocationEdit::update_trailing_action_visibility()
     m_trailing_action_button->setVisible(m_trailing_action_button->defaultAction() && !m_is_editing_location && !m_url_is_hidden);
     update_translate_button();
     update_zoom_indicator();
+    update_vim_mode_indicator();
     update_text_margins();
     update_trailing_item_positions();
 }
@@ -1198,11 +1213,18 @@ void LocationEdit::update_trailing_item_positions()
     m_zoom_indicator_button->move(items_x - LOCATION_ZOOM_CHIP_GAP - zoom_button_size.width(), zoom_y);
     m_zoom_indicator_button->raise();
 
-    // The location chip stands before the zoom chip, when there is one, and the microphone chip before the location
-    // chip, when there is one.
+    // The vim mode stands before the zoom chip, when there is one.
     auto chip_x = items_x;
     if (!m_zoom_indicator_button->isHidden())
         chip_x -= LOCATION_ZOOM_CHIP_GAP + zoom_button_size.width();
+    auto vim_mode_size = m_vim_mode_indicator->size();
+    m_vim_mode_indicator->move(chip_x - LOCATION_ZOOM_CHIP_GAP - vim_mode_size.width(), (height() - vim_mode_size.height()) / 2);
+    m_vim_mode_indicator->raise();
+    if (!m_vim_mode_indicator->isHidden())
+        chip_x -= LOCATION_ZOOM_CHIP_GAP + vim_mode_size.width();
+
+    // The location chip stands before the vim mode, when there is one, and the microphone chip before the location
+    // chip, when there is one.
     for (auto* chip : { m_location_in_use_chip, m_microphone_in_use_chip, m_camera_in_use_chip }) {
         auto chip_size = chip->size();
         chip->move(chip_x - LOCATION_ZOOM_CHIP_GAP - chip_size.width(), (height() - chip_size.height()) / 2);
@@ -1235,6 +1257,8 @@ int LocationEdit::trailing_text_margin() const
         margin += m_translate_button->width();
     if (m_zoom_indicator_button && !m_zoom_indicator_button->isHidden())
         margin += m_zoom_indicator_button->width() + LOCATION_ZOOM_CHIP_GAP;
+    if (m_vim_mode_indicator && !m_vim_mode_indicator->isHidden())
+        margin += m_vim_mode_indicator->width() + LOCATION_ZOOM_CHIP_GAP;
     for (auto* chip : { m_location_in_use_chip, m_microphone_in_use_chip, m_camera_in_use_chip }) {
         if (chip && !chip->isHidden())
             margin += chip->width() + LOCATION_ZOOM_CHIP_GAP;
@@ -1449,6 +1473,34 @@ void LocationEdit::update_zoom_indicator()
 
     update_text_margins();
     update_trailing_item_positions();
+}
+
+void LocationEdit::set_vim_mode_indicator(Optional<QString> mode)
+{
+    if (m_vim_mode == mode)
+        return;
+
+    m_vim_mode = AK::move(mode);
+    update_vim_mode_indicator();
+    update_text_margins();
+    update_trailing_item_positions();
+}
+
+// The text of the field and the indicator would overlap while the location is edited, so the indicator waits.
+void LocationEdit::update_vim_mode_indicator()
+{
+    if (!m_vim_mode_indicator)
+        return;
+
+    if (!m_vim_mode.has_value() || m_is_editing_location || m_url_is_hidden) {
+        m_vim_mode_indicator->hide();
+        return;
+    }
+
+    m_vim_mode_indicator->setText(*m_vim_mode);
+    m_vim_mode_indicator->setAccessibleName(QStringLiteral("Vim mode: ") + *m_vim_mode);
+    m_vim_mode_indicator->setFixedSize(m_vim_mode_indicator->fontMetrics().horizontalAdvance(*m_vim_mode) + LOCATION_PILL_HORIZONTAL_PADDING, LOCATION_PILL_HEIGHT);
+    m_vim_mode_indicator->show();
 }
 
 void LocationEdit::set_location_in_use(bool in_use)

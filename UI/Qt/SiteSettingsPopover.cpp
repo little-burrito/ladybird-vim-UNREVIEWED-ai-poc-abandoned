@@ -263,6 +263,25 @@ SiteSettingsPopover::SiteSettingsPopover(QWidget* parent, WebView::Settings& set
     blocking_row->addWidget(m_content_blocking_switch);
     layout->addLayout(blocking_row);
 
+    // Whether vim keybindings are on for the site. The row is only there while they are on for every site.
+    m_vim_keybindings_row = new QWidget(m_site_page);
+    auto* vim_keybindings_row = new QHBoxLayout(m_vim_keybindings_row);
+    vim_keybindings_row->setContentsMargins(10, 0, 10, 0);
+    vim_keybindings_row->setSpacing(10);
+    m_vim_keybindings_icon = create_icon(*m_vim_keybindings_row);
+    vim_keybindings_row->addWidget(m_vim_keybindings_icon);
+    auto* vim_keybindings_label = new QLabel("Vim keybindings", m_vim_keybindings_row);
+    vim_keybindings_label->setFixedHeight(ROW_HEIGHT);
+    vim_keybindings_row->addWidget(vim_keybindings_label, 1);
+    m_vim_keybindings_switch = new PopoverSwitch(m_vim_keybindings_row);
+    m_vim_keybindings_switch->setAccessibleName("Vim keybindings on this site");
+    QObject::connect(m_vim_keybindings_switch, &QCheckBox::toggled, this, [this](bool enabled) {
+        if (on_vim_keybindings_toggle)
+            on_vim_keybindings_toggle(enabled);
+    });
+    vim_keybindings_row->addWidget(m_vim_keybindings_switch);
+    layout->addWidget(m_vim_keybindings_row);
+
     m_blocked_row = new QPushButton(m_site_page);
     m_blocked_row->setObjectName("LadybirdPopoverRow");
     m_blocked_row->setAccessibleName("Blocked on this page");
@@ -421,6 +440,8 @@ void SiteSettingsPopover::set_site(Site site)
     m_origin = site.origin.serialize();
     m_host = AK::move(site.host_for_settings);
     m_is_private = site.is_private;
+    m_vim_keybindings_site = AK::move(site.vim_keybindings_site);
+    m_vim_keybindings_unavailable_reason = AK::move(site.vim_keybindings_unavailable_reason);
     content_settings_changed();
     m_host_label->setText(qstring_from_ak_string(site.origin.host().serialize()));
     // A secure connection is the norm, so only an insecure one is mentioned.
@@ -435,6 +456,7 @@ void SiteSettingsPopover::set_site(Site site)
     m_no_site_page->hide();
     show_blocked_resources(false);
     set_content_blocking(site.content_blocking);
+    update_vim_keybindings();
 }
 
 void SiteSettingsPopover::set_page_without_site(QString const& title, QString const& explanation, QIcon const& favicon)
@@ -514,6 +536,24 @@ void SiteSettingsPopover::set_permissions(Vector<WebView::SitePermissionRow> con
     m_permission_rows->setVisible(!m_permissions.is_empty());
     update_icons();
     update_reset_link();
+    fit_to_page();
+}
+
+void SiteSettingsPopover::update_vim_keybindings()
+{
+    if (!m_vim_keybindings_row)
+        return;
+
+    // NB: The row is not there at all while the feature is off, so that the popover shows nothing of it.
+    auto is_enabled = m_settings.vim_keybindings_enabled();
+    m_vim_keybindings_row->setVisible(is_enabled);
+
+    // NB: A page without a site, such as about:blank opened by a website, follows the global setting alone, so the
+    //     switch shows the keybindings on there, but can't turn them off.
+    QSignalBlocker blocker(m_vim_keybindings_switch);
+    m_vim_keybindings_switch->setChecked(!m_vim_keybindings_site.has_value() || m_settings.vim_keybindings_enabled_for_site(*m_vim_keybindings_site));
+    m_vim_keybindings_switch->setEnabled(m_vim_keybindings_site.has_value());
+    m_vim_keybindings_row->setToolTip(m_vim_keybindings_site.has_value() ? QString() : m_vim_keybindings_unavailable_reason);
     fit_to_page();
 }
 
@@ -625,6 +665,7 @@ void SiteSettingsPopover::update_icons()
     m_autoplay_icon->setPixmap(create_chrome_icon(ChromeIcon::Volume, panel.body).pixmap(QSize(16, 16), devicePixelRatioF()));
     m_force_dark_icon->setPixmap(create_chrome_icon(ChromeIcon::Moon, panel.body).pixmap(QSize(16, 16), devicePixelRatioF()));
     m_content_blocking_icon->setPixmap(create_chrome_icon(ChromeIcon::ContentBlocking, panel.body).pixmap(QSize(16, 16), devicePixelRatioF()));
+    m_vim_keybindings_icon->setPixmap(create_chrome_icon(ChromeIcon::SiteSettings, panel.body).pixmap(QSize(16, 16), devicePixelRatioF()));
     m_blocked_row_chevron->setPixmap(create_chrome_icon(ChromeIcon::Forward, panel.muted).pixmap(QSize(12, 12), devicePixelRatioF()));
     m_back_button->setIcon(create_chrome_icon(ChromeIcon::Back, panel.body));
 }

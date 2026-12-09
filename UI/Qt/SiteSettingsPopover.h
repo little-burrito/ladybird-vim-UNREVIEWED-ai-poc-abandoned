@@ -40,6 +40,10 @@ public:
         QIcon favicon;
         WebView::ContentBlockingSnapshot content_blocking;
         Vector<WebView::SitePermissionRow> permissions;
+        // The key the site's vim keybindings are kept under, which a page that is not from a website has none of, and
+        // why it has none.
+        Optional<String> vim_keybindings_site;
+        QString vim_keybindings_unavailable_reason;
     };
     void set_site(Site);
     // A page that is not from a website, such as about:blank or a file, has no settings, so the popover says so
@@ -50,6 +54,7 @@ public:
     void update_chrome_style(QPalette const&);
 
     Function<void(bool)> on_content_blocking_toggle;
+    Function<void(bool)> on_vim_keybindings_toggle;
     // Changes one of the site's permissions, to the decision given, or back to asking when there is none.
     Function<void(Web::Permissions::PermissionName, Optional<WebView::PermissionDecision>)> on_permission_change;
     Function<void()> on_reset_permissions;
@@ -60,8 +65,10 @@ public:
 private:
     virtual void content_settings_changed() override;
     virtual void autoplay_settings_changed() override { update_autoplay(); }
+    virtual void vim_keybindings_settings_changed() override { update_vim_keybindings(); }
 
     void update_autoplay();
+    void update_vim_keybindings();
     void update_reset_link();
     void update_icons();
     void show_blocked_resources(bool);
@@ -76,6 +83,8 @@ private:
     WebView::Settings& m_settings;
     String m_origin;
     String m_host;
+    Optional<String> m_vim_keybindings_site;
+    QString m_vim_keybindings_unavailable_reason;
     bool m_is_private { false };
     QLabel* m_force_dark_icon { nullptr };
     PopoverSwitch* m_force_dark_switch { nullptr };
@@ -96,6 +105,9 @@ private:
     QPushButton* m_reset_permissions_link { nullptr };
     QLabel* m_content_blocking_icon { nullptr };
     PopoverSwitch* m_content_blocking_switch { nullptr };
+    QWidget* m_vim_keybindings_row { nullptr };
+    QLabel* m_vim_keybindings_icon { nullptr };
+    PopoverSwitch* m_vim_keybindings_switch { nullptr };
     QPushButton* m_blocked_row { nullptr };
     QLabel* m_blocked_row_chevron { nullptr };
     QToolButton* m_back_button { nullptr };

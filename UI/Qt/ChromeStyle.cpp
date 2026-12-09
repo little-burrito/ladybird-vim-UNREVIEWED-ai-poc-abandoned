@@ -602,7 +602,8 @@ QToolButton#LadybirdLocationIcon[notSecure="true"][panelOpen="true"] {{
     background: {10};
 }}
 
-QToolButton#LadybirdLocationZoomIndicator {{
+QToolButton#LadybirdLocationZoomIndicator,
+QToolButton#LadybirdLocationVimModeIndicator {{
     color: {11};
     background: {12};
     border: 0;
@@ -611,11 +612,13 @@ QToolButton#LadybirdLocationZoomIndicator {{
     font-size: 12px;
 }}
 
-QToolButton#LadybirdLocationZoomIndicator:hover {{
+QToolButton#LadybirdLocationZoomIndicator:hover,
+QToolButton#LadybirdLocationVimModeIndicator:hover {{
     background: {13};
 }}
 
-QToolButton#LadybirdLocationZoomIndicator:pressed {{
+QToolButton#LadybirdLocationZoomIndicator:pressed,
+QToolButton#LadybirdLocationVimModeIndicator:pressed {{
     background: {14};
 }}
 

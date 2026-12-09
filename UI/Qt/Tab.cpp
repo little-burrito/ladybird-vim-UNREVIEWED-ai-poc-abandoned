@@ -657,6 +657,8 @@ void Tab::initialize(Optional<u64> hub_view_id)
             emit url_changed();
         if (previous_state.page_mute_state != view().page_mute_state())
             emit audio_state_changed(tab_index());
+        if (previous_state.vim_active != view().vim_active() || previous_state.vim_mode != view().vim_mode())
+            update_vim_mode_indicator();
     };
 
     view().on_tab_indicator_change = [this](WebView::TabIndicator indicator, bool visible) {
@@ -1707,6 +1709,14 @@ void Tab::show_site_settings_popover()
                 return;
             view().reload();
         };
+        // The Hub weighs the setting again at once, so the page needs no reload.
+        m_site_settings_popover->on_vim_keybindings_toggle = [this](bool enabled) {
+            auto site = view().content_blocking_snapshot().site;
+            if (!site.has_value())
+                return;
+            if (auto result = Application::settings().set_vim_keybindings_enabled_for_site(*site, enabled); result.is_error())
+                dbgln("Unable to change vim keybindings for {}: {}", *site, result.error());
+        };
         m_site_settings_popover->on_open_all_site_settings = [this] {
             m_window->new_tab_from_url(URL::Parser::basic_parse("about:settings#permissions"sv).release_value(), Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
         };
@@ -1742,6 +1752,8 @@ void Tab::show_site_settings_popover()
             .favicon = m_favicon,
             .content_blocking = view().content_blocking_snapshot(),
             .permissions = view().site_permission_rows(),
+            .vim_keybindings_site = view().content_blocking_snapshot().site,
+            .vim_keybindings_unavailable_reason = explanation_for_page_without_site(url()),
         });
     }
     move_popover_below(*m_site_settings_popover, site_settings_anchor(), PopoverAlignment::Leading);
@@ -1768,6 +1780,28 @@ void Tab::refresh_site_settings_popover()
         return;
     }
     m_site_settings_popover->set_permissions(view().site_permission_rows());
+}
+
+// The indicator only shows the mode, which the page and the user's keys change, and it is gone while vim keybindings are
+// off, for every site or for this one.
+void Tab::update_vim_mode_indicator()
+{
+    if (!view().vim_active()) {
+        m_location_edit->set_vim_mode_indicator({});
+        return;
+    }
+
+    switch (view().vim_mode()) {
+    case WebView::VimMode::Normal:
+        m_location_edit->set_vim_mode_indicator(QStringLiteral("NORMAL"));
+        break;
+    case WebView::VimMode::Insert:
+        m_location_edit->set_vim_mode_indicator(QStringLiteral("INSERT"));
+        break;
+    case WebView::VimMode::Hint:
+        m_location_edit->set_vim_mode_indicator(QStringLiteral("HINT"));
+        break;
+    }
 }
 
 void Tab::show_private_session_popover()

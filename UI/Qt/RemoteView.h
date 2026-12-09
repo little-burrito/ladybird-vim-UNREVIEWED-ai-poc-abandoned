@@ -124,6 +124,7 @@ public:
     void stop_loading() { HubConnection::the().async_view_stop_loading(view_id()); }
     bool is_loading() const { return m_state.is_loading; }
     bool vim_active() const { return m_state.vim_active; }
+    WebView::VimMode vim_mode() const { return m_state.vim_mode; }
     bool crash_overlay_active() const { return m_state.crash_overlay_active; }
     String crash_overlay_failed_url() const { return m_state.crash_overlay_failed_url; }
     bool crash_overlay_is_for_memory_limit() const { return m_state.crash_overlay_is_for_memory_limit; }

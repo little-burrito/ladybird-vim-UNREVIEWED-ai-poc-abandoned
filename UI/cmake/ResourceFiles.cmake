@@ -60,6 +60,7 @@ set(ABOUT_SETTINGS_RESOURCES
     services.js
     startup.js
     tabs.js
+    vim-keybindings.js
 )
 list(TRANSFORM ABOUT_SETTINGS_RESOURCES PREPEND "${LADYBIRD_SOURCE_DIR}/Base/res/ladybird/about-pages/settings/")
 

@@ -218,6 +218,7 @@ private:
 
     void show_site_settings_popover();
     void refresh_site_settings_popover();
+    void update_vim_mode_indicator();
     void show_zoom_popover(QAction& zoom_level);
     void show_translation_menu();
 
