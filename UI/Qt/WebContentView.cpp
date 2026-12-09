@@ -1745,6 +1745,9 @@ void WebContentView::set_crash_overlay_visible(bool visible)
     m_crash_overlay->setGeometry(rect());
     m_crash_overlay->show();
     m_crash_overlay->raise();
+    // NB: The vim hints float above the page's overlays, and the crash took their targets with it.
+    if (m_vim_hint_overlay)
+        m_vim_hint_overlay->clear();
     m_crash_overlay_reload_button->setFocus(Qt::OtherFocusReason);
 
     // The report is often written after the crash screen appears, in which case it is shown once it is saved.

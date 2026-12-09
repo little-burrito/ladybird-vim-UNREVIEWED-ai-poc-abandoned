@@ -79,6 +79,11 @@ void VimHintOverlay::set_hints(Vector<WebView::VimHintLabel> const& labels, Stri
     update();
 }
 
+void VimHintOverlay::clear()
+{
+    set_hints({}, {});
+}
+
 void VimHintOverlay::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);

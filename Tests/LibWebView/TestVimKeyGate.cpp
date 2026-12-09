@@ -840,3 +840,16 @@ TEST_CASE(escape_exits_fullscreen_in_normal_mode)
     EXPECT(view.vim_mode() == WebView::VimMode::Normal);
     expect_probe(fixture, "|"sv);
 }
+
+TEST_CASE(crash_cancels_hints)
+{
+    TestFixture fixture { "TestVimKeyGateHintCrash"sv, TestFixture::Vim::On };
+    auto& view = fixture.view();
+    fixture.load("/hints"sv);
+    HintRecorder hints { view };
+
+    start_hints(view, hints);
+    view.debug_request("crash-current-page"sv);
+    wait_for_mode(view, WebView::VimMode::Normal);
+    EXPECT(!hints.showing());
+}

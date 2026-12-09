@@ -24,6 +24,8 @@ public:
 
     // No labels hide the overlay.
     void set_hints(Vector<WebView::VimHintLabel> const&, String const& typed_prefix);
+    // Hides everything the overlay shows.
+    void clear();
 
 protected:
     virtual void paintEvent(QPaintEvent*) override;

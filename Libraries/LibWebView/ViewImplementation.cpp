@@ -5647,6 +5647,10 @@ void ViewImplementation::handle_web_content_process_crash(WebContentCrashReason 
     // Nothing will finish the input events the crashed process still held, and the events another process holds
     // for this tab are stale once its tree is abandoned or restored.
     m_pending_input_events.clear();
+    // The hints and the field the user was typing into went with the crashed process, and so did any request for hints.
+    m_vim_controller->reset();
+    end_vim_hints();
+    forget_vim_hint_targets();
 
     set_loading_state(false);
     traversable().clear_ongoing_navigation();
