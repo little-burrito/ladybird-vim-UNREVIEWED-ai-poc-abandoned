@@ -132,14 +132,37 @@ TEST_CASE(keyup_of_swallowed_keydown_is_swallowed)
     EXPECT(release(controller, KeyCode::Key_I, 'i').disposition == VimKeyDisposition::Swallow);
 }
 
+TEST_CASE(unbound_modified_and_non_text_keys_are_left_to_the_browser)
+{
+    VimController controller;
+    auto shortcut = press(controller, KeyCode::Key_R, 'r', false, KeyModifier::Mod_Ctrl);
+    EXPECT(shortcut.disposition == VimKeyDisposition::SwallowFromPage);
+    EXPECT(shortcut.commands.is_empty());
+    EXPECT(release(controller, KeyCode::Key_R, 'r').disposition == VimKeyDisposition::SwallowFromPage);
+
+    EXPECT(press(controller, KeyCode::Key_F5, 0).disposition == VimKeyDisposition::SwallowFromPage);
+
+    // Bound and unbound plain keys, and Escape, stay with vim keybindings, and so do their releases.
+    EXPECT(press(controller, KeyCode::Key_X, 'x').disposition == VimKeyDisposition::Swallow);
+    EXPECT(release(controller, KeyCode::Key_X, 'x').disposition == VimKeyDisposition::Swallow);
+    EXPECT(press(controller, KeyCode::Key_J, 'j').disposition == VimKeyDisposition::Swallow);
+    EXPECT(release(controller, KeyCode::Key_J, 'j').disposition == VimKeyDisposition::Swallow);
+    EXPECT(press(controller, KeyCode::Key_Escape, 0).disposition == VimKeyDisposition::Swallow);
+
+    // In hint mode too.
+    press(controller, KeyCode::Key_F, 'f');
+    EXPECT(controller.mode() == VimMode::Hint);
+    EXPECT(press(controller, KeyCode::Key_L, 'l', false, KeyModifier::Mod_Ctrl).disposition == VimKeyDisposition::SwallowFromPage);
+}
+
 TEST_CASE(consume_swallowed_keyup_forgets_the_key)
 {
     VimController controller;
     press(controller, KeyCode::Key_A, 'a');
     auto keyup = make_event(Web::KeyEvent::Type::KeyUp, KeyCode::Key_A, 'a');
-    EXPECT(controller.consume_swallowed_keyup(keyup));
-    EXPECT(!controller.consume_swallowed_keyup(keyup));
-    EXPECT(!controller.consume_swallowed_keyup(make_event(Web::KeyEvent::Type::KeyUp, KeyCode::Key_B, 'b')));
+    EXPECT(controller.consume_swallowed_keyup(keyup) == VimKeyDisposition::Swallow);
+    EXPECT(!controller.consume_swallowed_keyup(keyup).has_value());
+    EXPECT(!controller.consume_swallowed_keyup(make_event(Web::KeyEvent::Type::KeyUp, KeyCode::Key_B, 'b')).has_value());
 }
 
 TEST_CASE(f_starts_hints)

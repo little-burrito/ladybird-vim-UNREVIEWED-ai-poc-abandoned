@@ -1625,14 +1625,21 @@ void ViewImplementation::enqueue_input_event(Web::InputEvent event)
     // neither does the release of a key whose press it kept, even once vim keybindings are off.
     // NB: A click into a field enters insert mode only when WebContent reports the focus, so keys typed before that
     //     round trip are kept. People don't type that fast after a click.
-    if (key_event && vim_active()) {
-        auto result = m_vim_controller->handle_key_event(*key_event);
-        for (auto const& command : result.commands)
-            did_execute_vim_command(command);
-        if (result.disposition == VimKeyDisposition::Swallow)
+    if (key_event) {
+        auto disposition = VimKeyDisposition::PassToPage;
+        if (vim_active()) {
+            auto result = m_vim_controller->handle_key_event(*key_event);
+            for (auto const& command : result.commands)
+                did_execute_vim_command(command);
+            disposition = result.disposition;
+        } else if (key_event->type == Web::KeyEvent::Type::KeyUp) {
+            disposition = m_vim_controller->consume_swallowed_keyup(*key_event).value_or(VimKeyDisposition::PassToPage);
+        }
+        // The browser's own shortcuts still work, as if the page had left the key unhandled.
+        if (disposition == VimKeyDisposition::SwallowFromPage)
+            finish_handling_key_event_unhandled_by_page(*key_event);
+        if (disposition != VimKeyDisposition::PassToPage)
             return;
-    } else if (key_event && key_event->type == Web::KeyEvent::Type::KeyUp && m_vim_controller->consume_swallowed_keyup(*key_event)) {
-        return;
     }
 
     if (key_event && key_event->type == Web::KeyEvent::Type::KeyDown)
@@ -1926,6 +1933,16 @@ static bool is_history_traversal_key_event(Web::KeyEvent const& event)
     return event.modifiers == modifier || event.modifiers == (modifier | Web::UIEvents::Mod_Keypad);
 }
 
+void ViewImplementation::finish_handling_key_event_unhandled_by_page(Web::KeyEvent const& event)
+{
+    if (is_history_traversal_key_event(event)) {
+        traverse_the_history_by_delta(event.key == Web::UIEvents::KeyCode::Key_Left ? -1 : 1);
+        return;
+    }
+    if (on_finish_handling_key_event)
+        on_finish_handling_key_event(event);
+}
+
 void ViewImplementation::did_finish_handling_input_event(Badge<WebContentPage>, WebContentPage const& reporting_page, u64 event_id, Web::EventResult event_result)
 {
     // Adjacent events can be handled by different processes, which finish them in no particular order.
@@ -2003,17 +2020,11 @@ void ViewImplementation::did_finish_handling_input_event(Badge<WebContentPage>, 
     if (event_result == Web::EventResult::Handled || event_result == Web::EventResult::Cancelled)
         return;
 
-    if (auto const* key_event = event.get_pointer<Web::KeyEvent>(); key_event && is_history_traversal_key_event(*key_event)) {
-        traverse_the_history_by_delta(key_event->key == Web::UIEvents::KeyCode::Key_Left ? -1 : 1);
-        return;
-    }
-
     // Here we handle events that were not consumed by the WebContent. Propagate the event back
     // to the concrete view implementation.
     event.visit(
         [this](Web::KeyEvent const& event) {
-            if (on_finish_handling_key_event)
-                on_finish_handling_key_event(event);
+            finish_handling_key_event_unhandled_by_page(event);
         },
         [this](Web::DragEvent const& event) {
             if (on_finish_handling_drag_event)

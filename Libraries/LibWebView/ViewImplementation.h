@@ -624,11 +624,6 @@ public:
     void commit_text_from_input_method(Utf16String const& text, i32 replacement_start = 0, i32 replacement_length = 0);
     void unmark_text_from_input_method();
     InputMethodState const& input_method_state() const { return m_input_method_state; }
-
-    // Whether vim keybindings own the keys of this view: they are enabled, and not turned off for the http(s) site the
-    // view shows. A page without such a site follows the global setting alone.
-    bool vim_active() const;
-    VimMode vim_mode() const { return m_vim_controller->mode(); }
     void set_input_method_state(Badge<WebContentPage>, InputMethodState);
 
     Web::HTML::MuteState page_mute_state() const { return m_mute_state; }
@@ -871,6 +866,11 @@ public:
 
     // An editable element lost focus, or the user focused one with the pointer or the keyboard.
     void did_change_editable_focus(bool blurred_editable, bool focused_editable_by_user);
+
+    // Whether vim keybindings own the keys of this view: they are enabled, and not turned off for the http(s) site the
+    // view shows. A page without such a site follows the global setting alone.
+    bool vim_active() const;
+    VimMode vim_mode() const { return m_vim_controller->mode(); }
 
     // Carries out a command of the vim keybindings.
     virtual void did_execute_vim_command(VimCommand const&);
@@ -1364,6 +1364,8 @@ protected:
     InputMethodState m_input_method_state;
 
     bool vim_blocks_input_method_text() const;
+    // Lets the browser handle a key event the page didn't, such as with its shortcuts.
+    void finish_handling_key_event_unhandled_by_page(Web::KeyEvent const&);
     NonnullOwnPtr<VimController> m_vim_controller { make<VimController>() };
 
     // https://w3c.github.io/pointerlock/

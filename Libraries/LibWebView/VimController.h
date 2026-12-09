@@ -7,7 +7,8 @@
 #pragma once
 
 #include <AK/Function.h>
-#include <AK/HashTable.h>
+#include <AK/HashMap.h>
+#include <AK/Optional.h>
 #include <AK/String.h>
 #include <AK/Types.h>
 #include <AK/Vector.h>
@@ -47,7 +48,10 @@ struct VimCommand {
 
 enum class VimKeyDisposition : u8 {
     PassToPage,
+    // Neither the page nor the browser gets the key, which vim keybindings keep for themselves.
     Swallow,
+    // The page doesn't get the key, but the browser handles it as one the page left unhandled, for its own shortcuts.
+    SwallowFromPage,
 };
 
 struct VimKeyResult {
@@ -66,9 +70,9 @@ public:
     VimMode mode() const { return m_mode; }
 
     VimKeyResult handle_key_event(Web::KeyEvent const&);
-    // Whether this keyup releases a key whose keydown was swallowed; it forgets that key. The owner asks this even
+    // How the keydown that this keyup releases was swallowed, if it was; it forgets that key. The owner asks this even
     // while vim keybindings are off, so a release never leaks to the page.
-    bool consume_swallowed_keyup(Web::KeyEvent const&);
+    Optional<VimKeyDisposition> consume_swallowed_keyup(Web::KeyEvent const&);
     bool should_pass_input_method_commit() const { return m_mode == VimMode::Insert; }
 
     void set_hint_labels(Vector<String>);
@@ -100,9 +104,9 @@ private:
     bool m_hint_labels_set { false };
     VimHintAction m_hint_action { VimHintAction::Activate };
 
-    // Key codes whose keydown we swallowed, so the matching keyup is swallowed too.
+    // Key codes whose keydown we swallowed, so the matching keyup is swallowed the same way.
     // NB: reset() keeps these, since a key that navigates or focuses is still held down when the mode resets.
-    HashTable<u64> m_swallowed_keys;
+    HashMap<u64, VimKeyDisposition> m_swallowed_keys;
 };
 
 }

@@ -72,8 +72,8 @@ VimKeyResult VimController::handle_key_event(Web::KeyEvent const& event)
     auto key = key_identity(event);
 
     if (event.type == Web::KeyEvent::Type::KeyUp) {
-        if (consume_swallowed_keyup(event))
-            return { VimKeyDisposition::Swallow, {} };
+        if (auto disposition = consume_swallowed_keyup(event); disposition.has_value())
+            return { *disposition, {} };
         return { VimKeyDisposition::PassToPage, {} };
     }
 
@@ -90,10 +90,11 @@ VimKeyResult VimController::handle_key_event(Web::KeyEvent const& event)
         break;
     }
 
-    if (result.disposition == VimKeyDisposition::Swallow)
-        m_swallowed_keys.set(key);
-    else
+    // NB: A held i repeats in insert mode, so the field gets the repeated i's, as in vim.
+    if (result.disposition == VimKeyDisposition::PassToPage)
         m_swallowed_keys.remove(key);
+    else
+        m_swallowed_keys.set(key, result.disposition);
     return result;
 }
 
@@ -111,10 +112,12 @@ VimKeyResult VimController::handle_normal_key_down(Web::KeyEvent const& event)
         return result;
     }
 
-    // Bindings only match plain or Shift-modified keys. Other modified keys are still swallowed.
+    // Bindings only match plain or Shift-modified keys. Other modified keys, and keys that type nothing, are kept from
+    // the page but left to the browser's shortcuts.
     auto non_shift_modifiers = static_cast<u32>(event.modifiers) & ~static_cast<u32>(Web::UIEvents::KeyModifier::Mod_Shift);
     if (non_shift_modifiers != 0 || event.code_point == 0) {
         clear_pending();
+        result.disposition = VimKeyDisposition::SwallowFromPage;
         return result;
     }
 
@@ -201,8 +204,10 @@ VimKeyResult VimController::handle_hint_key_down(Web::KeyEvent const& event)
     }
 
     auto non_shift_modifiers = static_cast<u32>(event.modifiers) & ~static_cast<u32>(Web::UIEvents::KeyModifier::Mod_Shift);
-    if (non_shift_modifiers != 0 || event.code_point == 0)
+    if (non_shift_modifiers != 0 || event.code_point == 0) {
+        result.disposition = VimKeyDisposition::SwallowFromPage;
         return result;
+    }
 
     // Labels arrive asynchronously after StartHints. Until then there is nothing to match against.
     if (!m_hint_labels_set)
@@ -246,9 +251,9 @@ VimKeyResult VimController::handle_hint_key_down(Web::KeyEvent const& event)
     return result;
 }
 
-bool VimController::consume_swallowed_keyup(Web::KeyEvent const& event)
+Optional<VimKeyDisposition> VimController::consume_swallowed_keyup(Web::KeyEvent const& event)
 {
-    return m_swallowed_keys.remove(key_identity(event));
+    return m_swallowed_keys.take(key_identity(event));
 }
 
 void VimController::set_hint_labels(Vector<String> labels)

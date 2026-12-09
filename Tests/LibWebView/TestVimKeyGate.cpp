@@ -67,7 +67,7 @@ public:
     TestFixture(StringView name, Vim vim)
         : m_environment(name)
         , m_application(MUST(m_environment.create_application()))
-        , m_server([](StringView path) { return Test::PageResponse { .body = path == "/autofocus"sv ? autofocus_page : plain_page }; })
+        , m_server([](StringView path) { return Test::PageResponse { .body = path == "/autofocus"sv ? autofocus_page : plain_page, .hold = path == "/held"sv }; })
     {
         WebView::Application::settings().set_vim_keybindings_enabled(vim == Vim::On);
 
@@ -77,6 +77,7 @@ public:
     }
 
     WebView::HeadlessWebView& view() { return *m_view; }
+    Test::PageServer& server() { return m_server; }
 
     URL::URL url(StringView path) const { return m_server.url("127.0.0.1"sv, path); }
 
@@ -114,14 +115,15 @@ private:
     u32 m_probes { 0 };
 };
 
-void send_key(WebView::ViewImplementation& view, Web::KeyEvent::Type type, Web::UIEvents::KeyCode key, u32 code_point, bool repeat = false)
+void send_key(WebView::ViewImplementation& view, Web::KeyEvent::Type type, Web::UIEvents::KeyCode key, u32 code_point, bool repeat = false, Web::UIEvents::KeyModifier modifiers = Web::UIEvents::KeyModifier::Mod_None)
 {
     view.enqueue_input_event(Web::KeyEvent {
         .type = type,
         .key = key,
+        .modifiers = modifiers,
         .code_point = code_point,
         .repeat = repeat,
-        .should_insert_text = type == Web::KeyEvent::Type::KeyDown && code_point != 0,
+        .should_insert_text = type == Web::KeyEvent::Type::KeyDown && code_point != 0 && modifiers == Web::UIEvents::KeyModifier::Mod_None,
     });
 }
 
@@ -343,6 +345,47 @@ TEST_CASE(other_site_setting_change_keeps_insert)
     EXPECT(view.vim_mode() == WebView::VimMode::Insert);
     MUST(WebView::Application::settings().set_vim_keybindings_enabled_for_site("127.0.0.1"sv, false));
     EXPECT(view.vim_mode() == WebView::VimMode::Normal);
+}
+
+TEST_CASE(modified_keys_reach_browser_fallback_in_normal_mode)
+{
+    TestFixture fixture { "TestVimKeyGateBrowserFallback"sv, TestFixture::Vim::On };
+    auto& view = fixture.view();
+    fixture.load("/autofocus"sv);
+    fixture.wait_for_title("focused"sv);
+
+    Vector<Web::KeyEvent::Type> left_to_browser;
+    view.on_finish_handling_key_event = [&](Web::KeyEvent const& event) {
+        if (event.key == Web::UIEvents::KeyCode::Key_X)
+            left_to_browser.append(event.type);
+    };
+
+    // A shortcut such as Ctrl+X goes to the browser at once, without a trip to the page. A plain key doesn't.
+    send_key(view, Web::KeyEvent::Type::KeyDown, Web::UIEvents::KeyCode::Key_X, 'x', false, Web::UIEvents::KeyModifier::Mod_Ctrl);
+    send_key(view, Web::KeyEvent::Type::KeyUp, Web::UIEvents::KeyCode::Key_X, 'x', false, Web::UIEvents::KeyModifier::Mod_Ctrl);
+    press_key(view, Web::UIEvents::KeyCode::Key_X, 'x');
+    view.on_finish_handling_key_event = nullptr;
+
+    EXPECT_EQ(left_to_browser.size(), 2u);
+    EXPECT(left_to_browser.size() == 2 && left_to_browser[0] == Web::KeyEvent::Type::KeyDown && left_to_browser[1] == Web::KeyEvent::Type::KeyUp);
+    EXPECT(view.vim_mode() == WebView::VimMode::Normal);
+    expect_probe(fixture, "|"sv);
+}
+
+TEST_CASE(escape_while_loading_stops_in_normal_mode)
+{
+    TestFixture fixture { "TestVimKeyGateEscapeStops"sv, TestFixture::Vim::On };
+    auto& view = fixture.view();
+    fixture.load("/plain"sv);
+
+    view.load_from_browser_ui(fixture.url("/held"sv));
+    spin_until("the held load"sv, [&] { return view.is_loading(); });
+
+    press_escape(view);
+    spin_until("the end of the stopped load"sv, [&] { return !view.is_loading(); });
+    spin_until("the request's cancellation"sv, [&] { return fixture.server().held_requests_were_cancelled(); });
+    EXPECT_EQ(view.url(), fixture.url("/plain"sv));
+    expect_probe(fixture, "|"sv);
 }
 
 TEST_CASE(navigation_resets_to_normal)
