@@ -1369,7 +1369,7 @@ protected:
     InputMethodState m_input_method_state;
 
     bool vim_blocks_input_method_text() const;
-    void perform_vim_scroll(Web::UIEvents::KeyCode arrow_key, u32 count);
+    void perform_vim_scroll(Web::UIEvents::KeyCode scroll_key, u32 count);
     // Lets the browser handle a key event the page didn't, such as with its shortcuts.
     void finish_handling_key_event_unhandled_by_page(Web::KeyEvent const&);
     NonnullOwnPtr<VimController> m_vim_controller { make<VimController>() };

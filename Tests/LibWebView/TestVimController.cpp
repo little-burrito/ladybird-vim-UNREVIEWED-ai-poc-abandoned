@@ -340,3 +340,43 @@ TEST_CASE(empty_label_set_cancels_on_next_character)
     EXPECT(result.commands[0].type == VimCommand::Type::CancelHints);
     EXPECT(controller.mode() == VimMode::Normal);
 }
+
+TEST_CASE(browser_scroll_keys_scroll_in_normal_mode)
+{
+    VimController controller;
+    auto expect_scroll = [&](KeyCode key, u32 code_point, KeyModifier modifiers, KeyCode scroll_key) {
+        auto result = press(controller, key, code_point, false, modifiers);
+        EXPECT(result.disposition == VimKeyDisposition::Swallow);
+        EXPECT_EQ(result.commands.size(), 1u);
+        EXPECT(result.commands[0].type == VimCommand::Type::KeyboardScroll);
+        EXPECT(result.commands[0].scroll_key == scroll_key);
+        EXPECT(release(controller, key, code_point).disposition == VimKeyDisposition::Swallow);
+    };
+    for (auto key : { KeyCode::Key_Up, KeyCode::Key_Down, KeyCode::Key_Left, KeyCode::Key_Right, KeyCode::Key_PageUp, KeyCode::Key_PageDown, KeyCode::Key_Home, KeyCode::Key_End })
+        expect_scroll(key, 0, KeyModifier::Mod_None, key);
+    expect_scroll(KeyCode::Key_Down, 0, KeyModifier::Mod_Keypad, KeyCode::Key_Down);
+    expect_scroll(KeyCode::Key_Space, ' ', KeyModifier::Mod_None, KeyCode::Key_PageDown);
+    expect_scroll(KeyCode::Key_Space, ' ', KeyModifier::Mod_Shift, KeyCode::Key_PageUp);
+    EXPECT(controller.mode() == VimMode::Normal);
+
+    // A count applies, as it does to j.
+    press(controller, KeyCode::Key_3, '3');
+    auto counted = press(controller, KeyCode::Key_Down, 0);
+    EXPECT_EQ(counted.commands.size(), 1u);
+    EXPECT_EQ(counted.commands[0].count, 3u);
+
+    // Modified scroll keys, Tab and Enter stay out of the page without scrolling.
+    auto modified = press(controller, KeyCode::Key_Left, 0, false, KeyModifier::Mod_Alt);
+    EXPECT(modified.disposition == VimKeyDisposition::SwallowFromPage);
+    EXPECT(modified.commands.is_empty());
+    EXPECT(press(controller, KeyCode::Key_Tab, '\t').commands.is_empty());
+    EXPECT(press(controller, KeyCode::Key_Return, '\n').commands.is_empty());
+}
+
+TEST_CASE(browser_scroll_keys_pass_in_insert_mode)
+{
+    VimController controller;
+    press(controller, KeyCode::Key_I, 'i');
+    EXPECT(press(controller, KeyCode::Key_Down, 0).disposition == VimKeyDisposition::PassToPage);
+    EXPECT(press(controller, KeyCode::Key_Space, ' ').disposition == VimKeyDisposition::PassToPage);
+}

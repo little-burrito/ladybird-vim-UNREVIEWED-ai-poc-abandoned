@@ -853,3 +853,20 @@ TEST_CASE(crash_cancels_hints)
     wait_for_mode(view, WebView::VimMode::Normal);
     EXPECT(!hints.showing());
 }
+
+// The browser's own scroll keys still scroll in normal mode, without the page seeing them.
+TEST_CASE(arrow_down_and_page_down_scroll_and_page_sees_no_key)
+{
+    TestFixture fixture { "TestVimKeyGateScrollKeys"sv, TestFixture::Vim::On };
+    auto& view = fixture.view();
+    fixture.load("/tall"sv);
+
+    press_key(view, Web::UIEvents::KeyCode::Key_Down, 0);
+    auto after_arrow_down = fixture.settled_scroll_y(0);
+
+    press_key(view, Web::UIEvents::KeyCode::Key_PageDown, 0);
+    auto after_page_down = fixture.settled_scroll_y(after_arrow_down);
+    EXPECT(after_page_down - after_arrow_down > after_arrow_down);
+    EXPECT(view.vim_mode() == WebView::VimMode::Normal);
+    expect_probe(fixture, "|"sv);
+}

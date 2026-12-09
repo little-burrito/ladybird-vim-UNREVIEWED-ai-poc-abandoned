@@ -65,6 +65,36 @@ bool equals_code_points(StringView sequence, Vector<u32> const& code_points)
     return starts_with_code_points(sequence, code_points) && Utf8View(sequence).length() == code_points.size();
 }
 
+// The key the browser scrolls with for a plain scroll key, which stays the browser's own in normal mode.
+// NB: Space, matched by the space it types, scrolls as Page Down does, and Shift+Space as Page Up, as both pairs scroll
+//     a page alike.
+Optional<Web::UIEvents::KeyCode> browser_scroll_key(Web::KeyEvent const& event)
+{
+    auto modifiers = static_cast<u32>(event.modifiers) & ~static_cast<u32>(Web::UIEvents::KeyModifier::Mod_Keypad);
+    if (event.code_point == ' ') {
+        if (modifiers == Web::UIEvents::KeyModifier::Mod_None)
+            return Web::UIEvents::KeyCode::Key_PageDown;
+        if (modifiers == Web::UIEvents::KeyModifier::Mod_Shift)
+            return Web::UIEvents::KeyCode::Key_PageUp;
+        return {};
+    }
+    if (modifiers != Web::UIEvents::KeyModifier::Mod_None)
+        return {};
+    switch (event.key) {
+    case Web::UIEvents::KeyCode::Key_Up:
+    case Web::UIEvents::KeyCode::Key_Down:
+    case Web::UIEvents::KeyCode::Key_Left:
+    case Web::UIEvents::KeyCode::Key_Right:
+    case Web::UIEvents::KeyCode::Key_PageUp:
+    case Web::UIEvents::KeyCode::Key_PageDown:
+    case Web::UIEvents::KeyCode::Key_Home:
+    case Web::UIEvents::KeyCode::Key_End:
+        return event.key;
+    default:
+        return {};
+    }
+}
+
 }
 
 VimKeyResult VimController::handle_key_event(Web::KeyEvent const& event)
@@ -109,6 +139,15 @@ VimKeyResult VimController::handle_normal_key_down(Web::KeyEvent const& event)
             result.commands.append({ .type = VimCommand::Type::StopLoading });
             result.commands.append({ .type = VimCommand::Type::ClearScrollTarget });
         }
+        return result;
+    }
+
+    // The browser's scroll keys scroll, as they would on a page that leaves them unhandled.
+    // NB: The page never sees them, so a focused button doesn't take Space and a focused field doesn't take the arrows.
+    if (auto scroll_key = browser_scroll_key(event); scroll_key.has_value()) {
+        VimCommand command { .type = VimCommand::Type::KeyboardScroll, .count = max(m_count, 1u), .scroll_key = *scroll_key };
+        clear_pending();
+        result.commands.append(move(command));
         return result;
     }
 

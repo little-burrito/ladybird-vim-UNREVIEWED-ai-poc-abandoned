@@ -38,12 +38,15 @@ struct VimCommand {
         UpdateHintFilter,
         StopLoading,
         ClearScrollTarget,
+        // Scrolls as the browser's own scroll key would, such as an arrow key or Page Down.
+        KeyboardScroll,
     };
 
     Type type;
     u32 count { 1 };
     VimHintAction hint_action { VimHintAction::Activate };
     String hint_label {}; // ActivateHint / UpdateHintFilter: typed prefix
+    Web::UIEvents::KeyCode scroll_key { Web::UIEvents::KeyCode::Key_Invalid }; // KeyboardScroll
 };
 
 enum class VimKeyDisposition : u8 {
