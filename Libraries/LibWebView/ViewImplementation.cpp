@@ -1622,13 +1622,17 @@ void ViewImplementation::enqueue_input_event(Web::InputEvent event)
         return;
 
     // With vim keybindings, the browser owns every key outside insert mode. A key it keeps never reaches the page, and
-    // neither does the release of a key whose press it kept.
+    // neither does the release of a key whose press it kept, even once vim keybindings are off.
+    // NB: A click into a field enters insert mode only when WebContent reports the focus, so keys typed before that
+    //     round trip are kept. People don't type that fast after a click.
     if (key_event && vim_active()) {
         auto result = m_vim_controller->handle_key_event(*key_event);
         for (auto const& command : result.commands)
             did_execute_vim_command(command);
         if (result.disposition == VimKeyDisposition::Swallow)
             return;
+    } else if (key_event && key_event->type == Web::KeyEvent::Type::KeyUp && m_vim_controller->consume_swallowed_keyup(*key_event)) {
+        return;
     }
 
     if (key_event && key_event->type == Web::KeyEvent::Type::KeyDown)
@@ -3825,7 +3829,10 @@ void ViewImplementation::did_execute_vim_command(VimCommand const& command)
 
 void ViewImplementation::vim_keybindings_settings_changed()
 {
-    m_vim_controller->reset();
+    // NB: Vim keybindings only turn off for a view through this or a top-level load, and both reset the mode. So the
+    //     controller is already in normal mode whenever they turn back on, and an active view keeps its mode.
+    if (!vim_active())
+        m_vim_controller->reset();
     did_change_state();
 }
 

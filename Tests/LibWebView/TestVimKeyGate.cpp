@@ -24,7 +24,7 @@
 // With vim keybindings on, the browser owns every key in normal mode: the page sees no keydown, keyup or input, even
 // with a field focused. Only the user enters insert mode, by clicking into a field or pressing i. A page focusing a
 // field leaves the mode alone, but blurring it, or a new top-level load, returns to normal mode. And with the setting
-// off, or the site turned off, the page gets every key as before.
+// off, or the site turned off, the page gets every key as before, except the release of a key pressed while it was on.
 
 namespace {
 
@@ -243,6 +243,23 @@ TEST_CASE(keyup_after_i_not_delivered)
     fixture.wait_for_title("keydown input keyup|a"sv);
 }
 
+TEST_CASE(keyup_after_vim_disabled_mid_press_not_delivered)
+{
+    TestFixture fixture { "TestVimKeyGateDisabledMidPress"sv, TestFixture::Vim::On };
+    auto& view = fixture.view();
+    fixture.load("/autofocus"sv);
+    fixture.wait_for_title("focused"sv);
+
+    // The press of a is kept in normal mode. Its release comes after vim keybindings are off, and is kept too.
+    send_key(view, Web::KeyEvent::Type::KeyDown, Web::UIEvents::KeyCode::Key_A, 'a');
+    WebView::Application::settings().set_vim_keybindings_enabled(false);
+    EXPECT(!view.vim_active());
+    send_key(view, Web::KeyEvent::Type::KeyUp, Web::UIEvents::KeyCode::Key_A, 'a');
+
+    press_key(view, Web::UIEvents::KeyCode::Key_B, 'b');
+    fixture.wait_for_title("keydown input keyup|b"sv);
+}
+
 TEST_CASE(script_blur_returns_to_normal)
 {
     TestFixture fixture { "TestVimKeyGateScriptBlur"sv, TestFixture::Vim::On };
@@ -310,6 +327,22 @@ TEST_CASE(setting_off_passes_keys)
 
     press_key(view, Web::UIEvents::KeyCode::Key_A, 'a');
     fixture.wait_for_title("keydown input keyup|a"sv);
+}
+
+TEST_CASE(other_site_setting_change_keeps_insert)
+{
+    TestFixture fixture { "TestVimKeyGateOtherSiteSetting"sv, TestFixture::Vim::On };
+    auto& view = fixture.view();
+    fixture.load("/plain"sv);
+
+    click_field(view);
+    wait_for_mode(view, WebView::VimMode::Insert);
+
+    // Vim keybindings stay on for this view, so its mode stays too. Turning them off for its site resets it.
+    MUST(WebView::Application::settings().set_vim_keybindings_enabled_for_site("example.com"sv, false));
+    EXPECT(view.vim_mode() == WebView::VimMode::Insert);
+    MUST(WebView::Application::settings().set_vim_keybindings_enabled_for_site("127.0.0.1"sv, false));
+    EXPECT(view.vim_mode() == WebView::VimMode::Normal);
 }
 
 TEST_CASE(navigation_resets_to_normal)

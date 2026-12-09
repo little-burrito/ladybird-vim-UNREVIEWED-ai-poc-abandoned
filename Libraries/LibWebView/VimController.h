@@ -12,6 +12,7 @@
 #include <AK/Types.h>
 #include <AK/Vector.h>
 #include <LibWebCommon/Page/InputEvent.h>
+#include <LibWebView/Export.h>
 
 namespace WebView {
 
@@ -58,13 +59,16 @@ struct VimKeyResult {
 // returned disposition and executes the returned commands.
 // NB: A key leaves hint mode with CancelHints or ActivateHint, but did_focus_editable_by_user() and reset() leave it with
 //     neither. The owner hides the hints on any change away from VimMode::Hint that on_mode_change reports.
-class VimController {
+class WEBVIEW_API VimController {
 public:
     AK_ALLOC_WITH_KMALLOC;
 
     VimMode mode() const { return m_mode; }
 
     VimKeyResult handle_key_event(Web::KeyEvent const&);
+    // Whether this keyup releases a key whose keydown was swallowed; it forgets that key. The owner asks this even
+    // while vim keybindings are off, so a release never leaks to the page.
+    bool consume_swallowed_keyup(Web::KeyEvent const&);
     bool should_pass_input_method_commit() const { return m_mode == VimMode::Insert; }
 
     void set_hint_labels(Vector<String>);

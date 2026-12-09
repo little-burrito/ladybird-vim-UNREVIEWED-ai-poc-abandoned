@@ -72,7 +72,7 @@ VimKeyResult VimController::handle_key_event(Web::KeyEvent const& event)
     auto key = key_identity(event);
 
     if (event.type == Web::KeyEvent::Type::KeyUp) {
-        if (m_swallowed_keys.remove(key))
+        if (consume_swallowed_keyup(event))
             return { VimKeyDisposition::Swallow, {} };
         return { VimKeyDisposition::PassToPage, {} };
     }
@@ -244,6 +244,11 @@ VimKeyResult VimController::handle_hint_key_down(Web::KeyEvent const& event)
     m_hint_typed = move(candidate);
     result.commands.append({ .type = VimCommand::Type::UpdateHintFilter, .hint_label = hint_filter() });
     return result;
+}
+
+bool VimController::consume_swallowed_keyup(Web::KeyEvent const& event)
+{
+    return m_swallowed_keys.remove(key_identity(event));
 }
 
 void VimController::set_hint_labels(Vector<String> labels)

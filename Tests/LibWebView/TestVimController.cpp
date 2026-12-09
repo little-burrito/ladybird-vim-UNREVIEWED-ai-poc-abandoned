@@ -132,6 +132,16 @@ TEST_CASE(keyup_of_swallowed_keydown_is_swallowed)
     EXPECT(release(controller, KeyCode::Key_I, 'i').disposition == VimKeyDisposition::Swallow);
 }
 
+TEST_CASE(consume_swallowed_keyup_forgets_the_key)
+{
+    VimController controller;
+    press(controller, KeyCode::Key_A, 'a');
+    auto keyup = make_event(Web::KeyEvent::Type::KeyUp, KeyCode::Key_A, 'a');
+    EXPECT(controller.consume_swallowed_keyup(keyup));
+    EXPECT(!controller.consume_swallowed_keyup(keyup));
+    EXPECT(!controller.consume_swallowed_keyup(make_event(Web::KeyEvent::Type::KeyUp, KeyCode::Key_B, 'b')));
+}
+
 TEST_CASE(f_starts_hints)
 {
     VimController controller;
