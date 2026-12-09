@@ -142,6 +142,7 @@
 #include <LibWeb/HTML/EventLoop/EventLoop.h>
 #include <LibWeb/HTML/EventNames.h>
 #include <LibWeb/HTML/Focus.h>
+#include <LibWeb/HTML/FormAssociatedElement.h>
 #include <LibWeb/HTML/HTMLAllCollection.h>
 #include <LibWeb/HTML/HTMLAnchorElement.h>
 #include <LibWeb/HTML/HTMLAreaElement.h>
@@ -4489,6 +4490,14 @@ void Document::set_focused_area(GC::Ptr<Node> node, InvalidateFocusPseudoClasses
         spell_check_controller().did_focus(m_focused_area);
     if (m_writing_suggestion_controller)
         m_writing_suggestion_controller->did_focus(m_focused_area);
+
+    // NB: The client hears when an editable element loses focus, and when one gains focus that the user gave with the
+    //     pointer or the keyboard, but not focus that the page gives itself, such as with focus() or autofocus.
+    auto blurred_editable = old_focused_area && HTML::is_text_editable(*old_focused_area);
+    auto focus_was_by_user = m_last_focus_trigger == HTML::FocusTrigger::Click || m_last_focus_trigger == HTML::FocusTrigger::Key;
+    auto focused_editable_by_user = node && focus_was_by_user && HTML::is_text_editable(*node);
+    if (blurred_editable || focused_editable_by_user)
+        page().did_change_editable_focus(blurred_editable, focused_editable_by_user);
 }
 
 void Document::note_keyboard_interaction()

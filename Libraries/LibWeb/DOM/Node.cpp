@@ -4451,9 +4451,9 @@ public:
         return true;
     }
 
-    static void run_focusing_steps(Node* element)
+    static void run_focusing_steps(Node* element, RustFFI::FocusTrigger focus_trigger)
     {
-        HTML::run_focusing_steps(element);
+        HTML::run_focusing_steps(element, nullptr, static_cast<HTML::FocusTrigger>(focus_trigger));
     }
 
     static void* create_dom_token_list(Node* element, RustFFI::TokenListAttribute attribute)

@@ -2589,6 +2589,12 @@ void WebContentPage::did_focus_web_authentication_field(Web::HTML::CrossProcessI
     run_get_assertion(request_id, document_id, move(request));
 }
 
+void WebContentPage::did_change_editable_focus(bool blurred_editable, bool focused_editable_by_user)
+{
+    if (auto* view = view_if_exists())
+        view->did_change_editable_focus(blurred_editable, focused_editable_by_user);
+}
+
 void WebContentPage::did_request_show_notification(u64 notification_id, Web::HTML::CrossProcessId document_id, Web::NotificationsAPI::NotificationData data, Optional<Gfx::ShareableBitmap> icon)
 {
     // The UI process shows a notification only for a document it knows the user let notify, read from its own store

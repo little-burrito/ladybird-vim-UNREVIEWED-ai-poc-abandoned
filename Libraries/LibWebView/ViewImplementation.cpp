@@ -3771,6 +3771,10 @@ void ViewImplementation::did_request_file_picker(Badge<WebContentPage>, WebConte
         on_request_file_picker(accepted_file_types, allow_multiple_files);
 }
 
+void ViewImplementation::did_change_editable_focus(bool, bool)
+{
+}
+
 void ViewImplementation::file_picker_closed(Vector<Web::HTML::SelectedFile> selected_files)
 {
     NonnullRefPtr<WebContentPage> target = m_file_picker_page ? *m_file_picker_page : page();

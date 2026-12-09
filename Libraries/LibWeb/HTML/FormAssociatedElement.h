@@ -279,6 +279,12 @@ private:
     void selection_was_changed(SelectionSource);
 };
 
+// Whether the user can type text into node: an editing host or editable node, a mutable textarea, or a mutable input
+// whose type edits text or a date or time.
+// NB: Checkboxes, radio buttons and other controls that hold no text are not, even though their type counts as having a
+//     text editing cursor.
+WEB_API bool is_text_editable(DOM::Node const&);
+
 }
 
 namespace Web::DOM {

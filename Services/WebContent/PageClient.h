@@ -407,6 +407,7 @@ private:
     virtual void page_did_request_get_assertion(u64 request_id, Web::HTML::CrossProcessId document_id, Web::WebAuthentication::GetAssertionRequest const&) override;
     virtual void page_did_cancel_web_authentication_request(u64 request_id) override;
     virtual void page_did_focus_web_authentication_field(Web::HTML::CrossProcessId document_id) override;
+    virtual void page_did_change_editable_focus(bool blurred_editable, bool focused_editable_by_user) override;
     virtual bool page_did_request_is_user_verifying_platform_authenticator_available() override;
     virtual String page_did_request_virtual_authenticator_command_for_testing(String const& command, String const& parameters) override;
     virtual void page_did_finish_test(Utf16String const& text) override;

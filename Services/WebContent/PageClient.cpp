@@ -1488,6 +1488,11 @@ void PageClient::page_did_focus_web_authentication_field(Web::HTML::CrossProcess
     client().async_did_focus_web_authentication_field(m_id, document_id);
 }
 
+void PageClient::page_did_change_editable_focus(bool blurred_editable, bool focused_editable_by_user)
+{
+    client().async_did_change_editable_focus(m_id, blurred_editable, focused_editable_by_user);
+}
+
 bool PageClient::page_did_request_is_user_verifying_platform_authenticator_available()
 {
     return client().did_request_is_user_verifying_platform_authenticator_available(m_id);

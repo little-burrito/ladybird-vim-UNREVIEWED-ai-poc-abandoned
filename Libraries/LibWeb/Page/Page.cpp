@@ -1825,6 +1825,17 @@ bool Page::is_accepted_spelling_word(Utf16View word) const
     return m_accepted_spelling_words.contains(Utf16String::from_utf16(word));
 }
 
+void Page::did_change_editable_focus(bool blurred_editable, bool focused_editable_by_user)
+{
+    if (HTML::Window::in_test_mode()) {
+        if (blurred_editable)
+            m_editable_focus_log_for_testing.append("blur"_string);
+        if (focused_editable_by_user)
+            m_editable_focus_log_for_testing.append("focus-by-user"_string);
+    }
+    client().page_did_change_editable_focus(blurred_editable, focused_editable_by_user);
+}
+
 void Page::request_spelling_menu_action_for_testing(SpellingMenuActionForTesting action, u32 guess_index, GC::Ref<GC::Function<void(String)>> on_complete)
 {
     m_on_spelling_menu_action_for_testing = on_complete;

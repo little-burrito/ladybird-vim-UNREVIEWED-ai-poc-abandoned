@@ -343,7 +343,7 @@ void FormAssociatedTextControlElement::web_authentication_field_received_focus(F
 {
     set_text_control_flag(DOM::RustFFI::TEXT_CONTROL_USER_INTERACTED_SINCE_FOCUS, false);
     // NB: Only on focus that the user gave with the pointer or the keyboard. A page can focus a control in many ways
-    //     without the user, such as with autofocus, with a fragment or with the activation of a label.
+    //     without the user, such as with autofocus, with a fragment or with a label that script clicks.
     if (trigger == FocusTrigger::Click || trigger == FocusTrigger::Key)
         user_interacted_with_web_authentication_field();
 }
@@ -891,6 +891,17 @@ GC::Ptr<DOM::Position> FormAssociatedTextControlElement::cursor_position() const
 GC::Ref<GC::Cell> FormAssociatedTextControlElement::as_cell()
 {
     return text_control_to_html_element();
+}
+
+bool is_text_editable(DOM::Node const& node)
+{
+    if (node.is_editable_or_editing_host())
+        return true;
+    if (auto const* input = as_if<HTMLInputElement>(node))
+        return (input->has_selectable_text() || input->has_date_picker()) && input->is_mutable();
+    if (auto const* textarea = as_if<HTMLTextAreaElement>(node))
+        return textarea->is_mutable();
+    return false;
 }
 
 }

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<div><input id="auto" autofocus></div>
+<div><input id="a"></div>
+<div><label id="label" for="a">Label</label></div>
+<div><input id="b"></div>
+<div id="editable" contenteditable>Editable</div>
+<script src="include.js"></script>
+<script>
+    function clickCenterOf(element) {
+        const rect = element.getBoundingClientRect();
+        internals.click(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    }
+
+    function step(name, action) {
+        action();
+        println(`${name}: ${JSON.stringify(internals.editableFocusLog())}`);
+    }
+
+    asyncTest(done => {
+        requestAnimationFrame(() => {
+            const auto = document.getElementById("auto");
+            const a = document.getElementById("a");
+            const b = document.getElementById("b");
+
+            println(`activeElement.id=${document.activeElement.id}`);
+            step("autofocus", () => {});
+            step("blur autofocused input", () => auto.blur());
+            step("focus() from script", () => a.focus());
+            step("blur() from script", () => a.blur());
+            step("click input", () => clickCenterOf(a));
+            step("blur() after click", () => a.blur());
+            step("click label", () => clickCenterOf(document.getElementById("label")));
+            println(`activeElement.id=${document.activeElement.id}`);
+            step("script moves focus to another input", () => b.focus());
+            step("blur() second input", () => b.blur());
+            step("click contenteditable", () => clickCenterOf(document.getElementById("editable")));
+            done();
+        });
+    });
+</script>

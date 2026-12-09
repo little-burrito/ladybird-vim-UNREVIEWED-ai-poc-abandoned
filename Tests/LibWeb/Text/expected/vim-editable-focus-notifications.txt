@@ -1,0 +1,12 @@
+activeElement.id=auto
+autofocus: []
+blur autofocused input: ["blur"]
+focus() from script: []
+blur() from script: ["blur"]
+click input: ["focus-by-user"]
+blur() after click: ["blur"]
+click label: ["focus-by-user"]
+activeElement.id=a
+script moves focus to another input: ["blur"]
+blur() second input: ["blur"]
+click contenteditable: ["focus-by-user"]

@@ -539,6 +539,10 @@ public:
     void did_complete_spelling_menu_action_for_testing(String menu);
     Optional<ContextMenuRequest> take_context_menu_request();
 
+    // Tells the client that an editable element lost focus, or that the user focused one.
+    void did_change_editable_focus(bool blurred_editable, bool focused_editable_by_user);
+    Vector<String> take_editable_focus_log_for_testing() { return move(m_editable_focus_log_for_testing); }
+
     // The routing decisions this process makes for input events, which a test can trace.
     InputTraceRecorder& input_trace() { return m_input_trace; }
 
@@ -810,6 +814,7 @@ private:
     Optional<Editing::ContextMenuMisspelling> m_context_menu_misspelling;
     HashTable<Utf16String> m_accepted_spelling_words;
     GC::Ptr<GC::Function<void(String)>> m_on_spelling_menu_action_for_testing;
+    Vector<String> m_editable_focus_log_for_testing;
     size_t m_active_screen_wake_lock_count { 0 };
 
     Optional<Utf16String> m_user_style_sheet_source;
@@ -1131,6 +1136,7 @@ public:
     virtual void page_did_request_get_assertion([[maybe_unused]] u64 request_id, [[maybe_unused]] HTML::CrossProcessId document_id, [[maybe_unused]] WebAuthentication::GetAssertionRequest const&) { }
     virtual void page_did_cancel_web_authentication_request([[maybe_unused]] u64 request_id) { }
     virtual void page_did_focus_web_authentication_field([[maybe_unused]] HTML::CrossProcessId document_id) { }
+    virtual void page_did_change_editable_focus([[maybe_unused]] bool blurred_editable, [[maybe_unused]] bool focused_editable_by_user) { }
     virtual bool page_did_request_is_user_verifying_platform_authenticator_available() { return false; }
     virtual String page_did_request_virtual_authenticator_command_for_testing([[maybe_unused]] String const& command, [[maybe_unused]] String const& parameters) { return "{}"_string; }
 

@@ -3916,6 +3916,11 @@ void Internals::set_page_focus(bool has_focus)
     page().client().set_has_focus(has_focus);
 }
 
+Vector<String> Internals::editable_focus_log()
+{
+    return page().take_editable_focus_log_for_testing();
+}
+
 void Internals::set_system_visibility_state(Utf16String const& state)
 {
     auto visibility_state = state == "hidden"sv ? HTML::VisibilityState::Hidden : HTML::VisibilityState::Visible;
