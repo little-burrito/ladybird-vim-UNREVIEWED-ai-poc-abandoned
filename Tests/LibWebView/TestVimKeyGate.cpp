@@ -63,11 +63,18 @@ constexpr auto tall_frame_page = VIM_KEY_GATE_PAGE("")
     "for (const type of ['keydown', 'keyup', 'input'])"
     "    addEventListener(type, () => parent.note(type), true);"
     "</script>\"></iframe>"
+    "<div id=\"scroller\" style=\"margin-top:10px;width:400px;height:100px;overflow:auto\"><div style=\"height:1000px\"></div></div>"
     "<div style=\"height:10000px\"></div>"
     "<script>"
     "function note(type) { log.push(type); report(); }"
     "function probe_scroll(n) { document.title = n + \"|\" + scrollY; }"
     "function probe_frame_scroll(n) { document.title = n + \"|\" + frame.contentWindow.scrollY; }"
+    "function probe_scroller_scroll(n) { document.title = n + \"|\" + scroller.scrollTop; }"
+    "function pick_scroller() {"
+    "    const targets = JSON.parse(internals.vimHintTargets());"
+    "    internals.activateVimHintTarget(targets.findIndex(target => target.element === \"div#scroller\"), false);"
+    "    document.title = \"scroller picked, frame focused: \" + (document.activeElement === frame);"
+    "}"
     "frame.addEventListener(\"load\", () => { frame.focus(); document.title = \"frame focused\"; });"
     "</script>"sv;
 
@@ -527,4 +534,22 @@ TEST_CASE(j_scrolls_focused_same_process_iframe)
     EXPECT_EQ(fixture.scroll_y(), 0);
     EXPECT(view.vim_mode() == WebView::VimMode::Normal);
     expect_probe(fixture, "|"sv);
+}
+
+TEST_CASE(j_scrolls_picked_scroller_while_frame_is_focused)
+{
+    TestFixture fixture { "TestVimKeyGateScrollPickedScroller"sv, TestFixture::Vim::On };
+    auto& view = fixture.view();
+    fixture.load("/tall-frame"sv);
+    fixture.wait_for_title("frame focused"sv);
+
+    // Picking a box of the top-level document takes focus out of the frame, so the keys go to the box.
+    view.run_javascript("pick_scroller()"_string);
+    fixture.wait_for_title("scroller picked, frame focused: false"sv);
+
+    press_key(view, Web::UIEvents::KeyCode::Key_J, 'j');
+    EXPECT(fixture.settled_scroll_y(0, "probe_scroller_scroll"sv) > 0);
+    EXPECT_EQ(fixture.scroll_y("probe_frame_scroll"sv), 0);
+    EXPECT_EQ(fixture.scroll_y(), 0);
+    EXPECT(view.vim_mode() == WebView::VimMode::Normal);
 }

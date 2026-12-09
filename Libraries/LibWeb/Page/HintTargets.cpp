@@ -102,7 +102,8 @@ static bool shows_scrollable_document(DOM::Element const& element)
         return false;
     Layout::ForcedReadScope read { *document };
     auto const* viewport = document->layout_node(read);
-    return viewport && Painting::minimum_scroll_offset(*viewport) != Painting::maximum_scroll_offset(*viewport);
+    // NB: The viewport takes the overflow of the root or the body, so one that hides its overflow isn't scrolled by keys.
+    return viewport && Painting::could_be_scrolled_by_wheel_event(*viewport);
 }
 
 static bool is_scrollable(DOM::Element const& element, Layout::Node const& layout_node)
@@ -160,16 +161,19 @@ static void collect_candidates_in_document(DOM::Document& document, Vector<Candi
     });
 }
 
-// Whether a node a click hits is the element, is inside it, or is in a document that a frame the element is shows.
+// Whether a node a click hits is the element or inside it, or is in a document that the element, as a frame, shows. A
+// click in a frame goes to the frame's document, not to an element around the frame.
 static bool hit_is_in_element(DOM::Element const& element, DOM::Node const& hit)
 {
-    for (GC::Ptr<DOM::Node const> node = &hit; node;) {
-        if (element.is_shadow_including_inclusive_ancestor_of(*node))
-            return true;
-        auto navigable = node->document().navigable();
-        if (!navigable)
+    if (element.is_shadow_including_inclusive_ancestor_of(hit))
+        return true;
+    for (auto navigable = hit.document().navigable(); navigable;) {
+        auto container = navigable->container();
+        if (!container)
             return false;
-        node = navigable->container().ptr();
+        if (container.ptr() == &element)
+            return true;
+        navigable = container->document().navigable();
     }
     return false;
 }
@@ -242,7 +246,13 @@ void activate_hint_target(Page& page, UniqueNodeID node_id, bool open_in_new_tab
             HTML::run_focusing_steps(element.ptr(), nullptr, HTML::FocusTrigger::Key);
             return;
         }
+        // NB: The keys scroll the boxes of the top-level document only while no frame has focus, so focus leaves a
+        //     focused frame first. That lets go of a box a hint picked, so the box is picked after.
         auto root = page.local_traversable();
+        if (page.focused_navigable().ptr() != root.ptr()) {
+            if (auto focused_area = root->active_document()->focused_area())
+                HTML::run_unfocusing_steps(focused_area);
+        }
         root->event_handler().set_hint_scroll_target(element.ptr());
         page.invalidate_compositor_keyboard_scroll_state();
         return;
