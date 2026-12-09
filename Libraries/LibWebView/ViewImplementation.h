@@ -1369,6 +1369,9 @@ protected:
     // Lets the browser handle a key event the page didn't, such as with its shortcuts.
     void finish_handling_key_event_unhandled_by_page(Web::KeyEvent const&);
     NonnullOwnPtr<VimController> m_vim_controller { make<VimController>() };
+    // Tells the pages whether the view is in vim normal mode, once that changes.
+    void update_vim_normal_mode_of_pages();
+    bool m_pages_know_vim_normal_mode_is_active { false };
 
     // https://w3c.github.io/pointerlock/
     // NB: The tab has one locked pointer, which the page of one of its documents holds. The view alone decides who holds

@@ -25,6 +25,15 @@ pub struct KeyStep {
     pub snap_selection_intent: SnapSelectionStrategyType,
 }
 
+// Who a key goes to, which decides whether the page may keep its scroll from happening.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeyRecipient {
+    // The compositor scrolls ahead of the page only where the page can't intercept the key.
+    Page,
+    // The browser keeps the key from the page, so the page has no say in its scroll.
+    Browser,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeyRelease {
     Ignored,
@@ -40,6 +49,7 @@ impl Default for KeyboardScrollController {
                 target: None,
                 page_scroll_distance: 0.0,
                 arrow_scroll_distance: 0.0,
+                page_may_intercept_keys: false,
             },
             visual_context_tree_structural_epoch_of_state: 0,
             held_keys: Vec::new(),
@@ -71,6 +81,9 @@ impl KeyboardScrollController {
     }
     pub fn has_target(&self) -> bool {
         self.state.target.is_some()
+    }
+    pub fn has_target_for(&self, recipient: KeyRecipient) -> bool {
+        self.has_target() && (recipient == KeyRecipient::Browser || !self.state.page_may_intercept_keys)
     }
     pub fn state_matches_visual_context_tree_epoch(&self, visual_context_tree_structural_epoch: u64) -> bool {
         self.visual_context_tree_structural_epoch_of_state == visual_context_tree_structural_epoch

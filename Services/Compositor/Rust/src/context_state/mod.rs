@@ -23,7 +23,7 @@ use crate::elastic_overscroll_controller::ElasticOverscrollController;
 use crate::frame_inputs::FrameInputs;
 use crate::host::{ContextTimer, Host, PendingFrame, PresentationId, WebContentClientId};
 use crate::input_event::is_keyboard_scroll_key;
-use crate::keyboard_scroll_controller::{KeyRelease, KeyStep, KeyboardScrollController};
+use crate::keyboard_scroll_controller::{KeyRecipient, KeyRelease, KeyStep, KeyboardScrollController};
 use crate::overlays::{ContextOverlays, UIOverlays};
 use crate::scroll_fling_controller::ScrollFlingController;
 use crate::scroll_snap_controller::{ScrollSnapController, SnapScrollStart, StepDecision};
@@ -1131,7 +1131,7 @@ impl ContextState {
         if self
             .keyboard_scroll_controller
             .adopt_state(state, visual_context_tree_structural_epoch)
-            && !self.keyboard_scroll_controller.has_target()
+            && !self.keyboard_scroll_controller.has_target_for(KeyRecipient::Page)
         {
             self.end_keyboard_scroll_gesture();
         }

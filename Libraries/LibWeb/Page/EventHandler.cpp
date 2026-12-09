@@ -2032,13 +2032,15 @@ EventHandler::KeyboardScrollSnapshot EventHandler::keyboard_scroll_snapshot() co
         has_blocking_keyboard_listeners |= event_target->has_blocking_keyboard_event_listener();
     }
 
-    if (document->page().focused_navigable().ptr() != m_navigable.ptr()
+    if (!document->has_committed_viewport_box())
+        return snapshot;
+    // NB: The box is found even when a key may go elsewhere, as the browser scrolls it for keys it keeps from the page.
+    bool page_may_intercept_keys = document->page().focused_navigable().ptr() != m_navigable.ptr()
         || !document->page().client().has_focus()
-        || !document->has_committed_viewport_box() || document->active_input_events_target()
+        || document->active_input_events_target()
         || should_ignore_device_input_event() || has_blocking_keyboard_listeners
         || focused_area_activates_on_space(focused_area.ptr()) || is<HTML::NavigableContainer>(focused_area.ptr())
-        || is<HTML::HTMLMediaElement>(focused_area.ptr()))
-        return snapshot;
+        || is<HTML::HTMLMediaElement>(focused_area.ptr());
 
     Layout::Node* target = document->layout_node(read);
     if (auto scroll_target = snapshot.scroll_target.ptr(); scroll_target && scroll_target->layout_node(read))
@@ -2067,6 +2069,7 @@ EventHandler::KeyboardScrollSnapshot EventHandler::keyboard_scroll_snapshot() co
         .target = Painting::async_scroll_node_stable_id(*scrolling_box),
         .page_scroll_distance = static_cast<float>(page_scroll_distance_for_key_input() * document->page().client().device_pixels_per_css_pixel()),
         .arrow_scroll_distance = static_cast<float>(arrow_key_scroll_distance * document->page().client().device_pixels_per_css_pixel()),
+        .page_may_intercept_keys = page_may_intercept_keys,
     };
     return snapshot;
 }

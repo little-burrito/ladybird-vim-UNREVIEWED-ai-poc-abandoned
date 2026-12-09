@@ -805,11 +805,24 @@ void Page::invalidate_compositor_keyboard_scroll_state()
     m_keyboard_scroll_state_is_current = false;
     ++m_keyboard_scroll_state_generation;
     if (has_local_traversable() && local_traversable()->has_compositor_context()) {
-        // No synchronous barrier is needed if the last publication already disabled keyboard scrolling.
-        if (m_keyboard_scroll_state_is_scrollable)
+        // No synchronous barrier is needed if the last publication already disabled keyboard scrolling. Where the page
+        // may intercept keys, it only scrolls for keys kept from the page, which only vim normal mode keeps.
+        if (m_keyboard_scroll_state_has_target && (!m_keyboard_scroll_state_page_may_intercept_keys || m_vim_normal_mode_active))
             local_traversable()->compositor_context().invalidate_keyboard_scroll_state(m_keyboard_scroll_state_generation);
         local_traversable()->set_needs_repaint();
     }
+}
+
+void Page::set_vim_normal_mode_active(bool active)
+{
+    bool was_active = exchange(m_vim_normal_mode_active, active);
+    if (!active || was_active)
+        return;
+    // The barrier was skipped when the state went stale while the page might intercept keys outside vim normal mode.
+    // The compositor now scrolls for kept keys again, so it must not keep scrolling the stale target.
+    if (!m_keyboard_scroll_state_is_current && m_keyboard_scroll_state_has_target && m_keyboard_scroll_state_page_may_intercept_keys
+        && has_local_traversable() && local_traversable()->has_compositor_context())
+        local_traversable()->compositor_context().invalidate_keyboard_scroll_state(m_keyboard_scroll_state_generation);
 }
 
 void Page::invalidate_compositor_keyboard_scroll_state_for_document(DOM::Document const& document)
@@ -864,7 +877,8 @@ Compositing::KeyboardScrollState Page::take_keyboard_scroll_state_for_compositor
     m_keyboard_scroll_focus_is_editable = document && document->active_input_events_target();
     auto state = snapshot.state;
     state.generation = m_keyboard_scroll_state_generation;
-    m_keyboard_scroll_state_is_scrollable = state.target.has_value();
+    m_keyboard_scroll_state_has_target = state.target.has_value();
+    m_keyboard_scroll_state_page_may_intercept_keys = state.page_may_intercept_keys;
     m_keyboard_scroll_state_is_current = true;
     return state;
 }

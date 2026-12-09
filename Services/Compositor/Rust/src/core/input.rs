@@ -8,6 +8,7 @@
 
 use super::*;
 use crate::context_state::PointerInNestedContexts;
+use crate::keyboard_scroll_controller::KeyRecipient;
 use libcompositing_rust::ipc_types::{
     Compositing_AsyncScrollOperationTracking as AsyncScrollOperationTracking, compositor_presentation_client,
 };
@@ -55,12 +56,12 @@ impl CompositorCore {
 
         let mut later_keys_need_not_wait = false;
         if allow_keyboard_scroll {
-            let scroll_box = context.borrow().box_scrolled_for_key_event(&event);
+            let scroll_box = context.borrow().box_scrolled_for_key_event(&event, KeyRecipient::Page);
             if let Some(scroll_box) = scroll_box {
                 let end_event = context.borrow_mut().end_momentum_scrolling(scroll_box);
                 self.dispatch_scroll_fling_step(context_id, context, end_event, now);
             }
-            let result = context.borrow_mut().handle_key_event(&event, now);
+            let result = context.borrow_mut().handle_key_event(&event, KeyRecipient::Page, now);
             later_keys_need_not_wait =
                 self.apply_context_update_result(context_id, context, &result) && event.r#type == KeyEventType::KeyDown;
             event.async_scroll_performed_default_action =
@@ -89,19 +90,24 @@ impl CompositorCore {
         let _entered = self.enter();
 
         let context = self.context_if_present(context_id).expect("context exists");
-        let scroll_box = context.borrow().box_scrolled_for_key_event(&event);
+        // The page gets no key, but ending momentum may give it the wheel event that ends a fling, as for any key.
+        let scroll_box = context
+            .borrow()
+            .box_scrolled_for_key_event(&event, KeyRecipient::Browser);
         if let Some(scroll_box) = scroll_box {
             let end_event = context.borrow_mut().end_momentum_scrolling(scroll_box);
             self.dispatch_scroll_fling_step(context_id, context, end_event, now);
         }
-        let result = context.borrow_mut().handle_key_event(&event, now);
+        let result = context
+            .borrow_mut()
+            .handle_key_event(&event, KeyRecipient::Browser, now);
         self.apply_context_update_result(context_id, context, &result);
         self.publish_pending_async_scroll_updates(context);
 
         // NB: Until WebContent publishes the keyboard scroll state of its latest frame, as after a load, the compositor
         //     has no target to scroll for the press. As for a key the page gets, the main thread then scrolls for it, so
-        //     the press isn't lost. A press the compositor scrolled for, or panned the visual viewport for, stays its own.
-        if event.r#type == KeyEventType::KeyDown && (!result.accepted || result.key_found_nothing_to_scroll) {
+        //     the press isn't lost.
+        if context.borrow().main_thread_scrolls_for_kept_key(&event, &result) {
             let presentation_id = context
                 .borrow()
                 .bound_presentation()

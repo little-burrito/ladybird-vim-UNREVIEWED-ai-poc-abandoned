@@ -220,6 +220,7 @@ pub(crate) fn empty_keyboard_scroll_state() -> Compositing_KeyboardScrollState {
         target: None,
         page_scroll_distance: 0.0,
         arrow_scroll_distance: 0.0,
+        page_may_intercept_keys: false,
     }
 }
 

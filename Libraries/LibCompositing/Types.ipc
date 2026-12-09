@@ -81,11 +81,14 @@ enum Compositing::WebGL::WebGLVersion : u8 {
 
 // Published with a display list or an incremental scroll-state snapshot. An absent target keeps keyboard default
 // actions on WebContent. The epoch also binds incremental updates to the tree whose target they describe.
+// A page that may intercept keys, as with a blocking key listener or a focused control, keeps their default actions
+// too; the target then serves only keys the browser keeps from the page.
 struct Compositing::KeyboardScrollState {
     u64 generation;
     Optional<Web::AsyncScrollNodeStableID> target;
     float page_scroll_distance;
     float arrow_scroll_distance;
+    bool page_may_intercept_keys;
 }
 
 [ExistingCpp]

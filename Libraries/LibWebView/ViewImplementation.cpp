@@ -148,7 +148,10 @@ ViewImplementation::ViewImplementation(IsPrivate is_private)
             on_tab_indicator_change(indicator, visible);
     };
 
-    m_vim_controller->on_mode_change = [this](VimMode) { did_change_state(); };
+    m_vim_controller->on_mode_change = [this](VimMode) {
+        update_vim_normal_mode_of_pages();
+        did_change_state();
+    };
 }
 
 ViewImplementation::~ViewImplementation()
@@ -265,6 +268,8 @@ void ViewImplementation::did_update_url()
         }
     }
 
+    // NB: Whether vim keybindings are active depends on the site the view shows.
+    update_vim_normal_mode_of_pages();
     did_change_state();
     if (auto page = traversable().display_page(); page && page->routed_connection())
         page->routed_connection()->update_capture_permissions();
@@ -3809,6 +3814,18 @@ void ViewImplementation::did_change_editable_focus(bool blurred_editable, bool f
         m_vim_controller->did_focus_editable_by_user();
 }
 
+// NB: In vim normal mode, the compositor scrolls for keys kept from the page even where the page may intercept keys, so
+//     WebContent then has to keep the compositor's keyboard scroll state in sync there too.
+void ViewImplementation::update_vim_normal_mode_of_pages()
+{
+    auto active = vim_active() && m_vim_controller->mode() == VimMode::Normal;
+    if (exchange(m_pages_know_vim_normal_mode_is_active, active) == active)
+        return;
+    traversable().for_each_hosting_page([&](WebContentPage& page) {
+        page.async_set_vim_normal_mode_active(active);
+    });
+}
+
 bool ViewImplementation::vim_active() const
 {
     if (!Application::settings().vim_keybindings_enabled())
@@ -3822,6 +3839,8 @@ bool ViewImplementation::vim_active() const
 // Scrolls as the arrow key would, count times, without the page or the UI hearing of a key.
 void ViewImplementation::perform_vim_scroll(Web::UIEvents::KeyCode arrow_key, u32 count)
 {
+    // NB: A count is the user's to type, so it's bounded to keep a long one from flooding the compositor.
+    count = min(count, 1000u);
     // The key stays held through its presses, and its one release ends the scroll gesture, as a real key's would.
     for (u32 i = 0; i < count; ++i) {
         if (!page().perform_keyboard_scroll({ .type = Web::KeyEvent::Type::KeyDown, .key = arrow_key })) {
@@ -3834,9 +3853,10 @@ void ViewImplementation::perform_vim_scroll(Web::UIEvents::KeyCode arrow_key, u3
     page().perform_keyboard_scroll({ .type = Web::KeyEvent::Type::KeyUp, .key = arrow_key });
 }
 
-// The compositor had no keyboard scroll state to scroll for a press by yet, as after a load, so WebContent scrolls for
-// it, as it would for the key's default action. The compositor only scrolls the top-level document, so WebContent scrolls
-// the top-level document too.
+// The compositor had no usable keyboard scroll state to scroll for a press by, as after a load, or found nothing to
+// scroll by its scroll range, which may lag behind the page's. So WebContent scrolls for it, as it would for the key's
+// default action. The compositor only scrolls the top-level document, so WebContent scrolls the top-level document too,
+// even if focus has moved into a frame since.
 void ViewImplementation::did_not_perform_keyboard_scroll_in_compositor(Badge<WebContentPage>, Web::UIEvents::KeyCode scroll_key)
 {
     page().async_perform_keyboard_scroll_in_top_level_document(scroll_key);
@@ -3869,6 +3889,7 @@ void ViewImplementation::vim_keybindings_settings_changed()
     //     controller is already in normal mode whenever they turn back on, and an active view keeps its mode.
     if (!vim_active())
         m_vim_controller->reset();
+    update_vim_normal_mode_of_pages();
     did_change_state();
 }
 
@@ -4708,6 +4729,7 @@ void ViewImplementation::prepare_page_for_navigable(WebContentPage& page)
     if (m_frame_rate_capped)
         page.async_set_frame_rate_capped(true);
     page.async_set_has_focus(traversable().has_system_focus());
+    page.async_set_vim_normal_mode_active(m_pages_know_vim_normal_mode_is_active);
     if (auto focused_navigable_id = traversable().focused_navigable_id(); focused_navigable_id.has_value())
         page.async_set_focused_navigable(*focused_navigable_id);
     page.async_set_document_cookie_version_buffer(m_document_cookie_version_buffer);

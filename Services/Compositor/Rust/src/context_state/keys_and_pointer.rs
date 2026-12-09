@@ -9,12 +9,17 @@
 use super::*;
 
 impl ContextState {
-    fn key_scroll_for(&self, event: &KeyEvent) -> Option<KeyScroll> {
-        if !self.presents_to_client()
+    /// Whether the context doesn't scroll for keys on purpose, whatever keyboard scroll state it has.
+    fn refuses_key_scrolls(&self) -> bool {
+        !self.presents_to_client()
             || self.overlays.ui_overlays().paused_debugger.is_some()
             || self.visibility != ContextVisibility::Visible
+    }
+
+    fn key_scroll_for(&self, event: &KeyEvent, recipient: KeyRecipient) -> Option<KeyScroll> {
+        if self.refuses_key_scrolls()
             || !is_keyboard_scroll_key(event.key, event.modifiers.0)
-            || !self.keyboard_scroll_controller.has_target()
+            || !self.keyboard_scroll_controller.has_target_for(recipient)
             || self.scene.visual_context_tree().is_none()
             || !self
                 .keyboard_scroll_controller
@@ -45,11 +50,15 @@ impl ContextState {
         })
     }
 
-    pub fn box_scrolled_for_key_event(&self, event: &KeyEvent) -> Option<AsyncScrollNodeStableID> {
+    pub fn box_scrolled_for_key_event(
+        &self,
+        event: &KeyEvent,
+        recipient: KeyRecipient,
+    ) -> Option<AsyncScrollNodeStableID> {
         if event.r#type != KeyEventType::KeyDown {
             return None;
         }
-        let key_scroll = self.key_scroll_for(event)?;
+        let key_scroll = self.key_scroll_for(event, recipient)?;
         Some(
             self.async_scroll_tree
                 .scroll_node_for_index(key_scroll.target_scroll_node_index?)?
@@ -57,7 +66,20 @@ impl ContextState {
         )
     }
 
-    pub fn handle_key_event(&mut self, event: &KeyEvent, now: MonotonicTime) -> ContextUpdateResult {
+    /// Whether the main thread is to scroll for a press of a key kept from the page that this context didn't scroll for,
+    /// as it had no usable keyboard scroll state yet or found nothing to scroll. A press the context refused on purpose
+    /// isn't scrolled for at all, and a press it scrolled for, or panned the visual viewport for, stays its own.
+    pub fn main_thread_scrolls_for_kept_key(&self, event: &KeyEvent, result: &ContextUpdateResult) -> bool {
+        event.r#type == KeyEventType::KeyDown
+            && (result.key_found_nothing_to_scroll || (!result.accepted && !self.refuses_key_scrolls()))
+    }
+
+    pub fn handle_key_event(
+        &mut self,
+        event: &KeyEvent,
+        recipient: KeyRecipient,
+        now: MonotonicTime,
+    ) -> ContextUpdateResult {
         if !is_keyboard_scroll_key(event.key, KeyModifier::Mod_None.0) {
             return Default::default();
         }
@@ -77,7 +99,7 @@ impl ContextState {
                 ..Default::default()
             };
         }
-        let Some(key_scroll) = self.key_scroll_for(event) else {
+        let Some(key_scroll) = self.key_scroll_for(event, recipient) else {
             return Default::default();
         };
         let key_step = &key_scroll.step;

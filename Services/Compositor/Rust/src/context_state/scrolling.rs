@@ -1060,16 +1060,6 @@ mod tests {
             recorded.completed_operation_ids.extend(updates.completed_operation_ids);
             recorded.scroll_offsets.extend(updates.scroll_offsets);
         }
-        type KeyEventMessage = compositor_web_content_client::messages::KeyEvent;
-        type DidDispatchInputEvent =
-            libcompositing_rust::ipc_types::compositor_presentation_client::messages::DidDispatchInputEvent;
-        if header == (KeyEventMessage::ENDPOINT_MAGIC, KeyEventMessage::MESSAGE_ID)
-            || header == (DidDispatchInputEvent::ENDPOINT_MAGIC, DidDispatchInputEvent::MESSAGE_ID)
-        {
-            // SAFETY: The fixture retains the receiver until after its context and host are dropped.
-            let recorded = unsafe { &*host.cast::<RefCell<RecordedAsyncScrollUpdates>>() };
-            recorded.borrow_mut().key_event_messages += 1;
-        }
     }
 
     unsafe extern "C" fn set_timer(_: *mut c_void, _: u64, _: i64) {}
@@ -1092,7 +1082,6 @@ mod tests {
     struct RecordedAsyncScrollUpdates {
         completed_operation_ids: Vec<AsyncScrollOperationID>,
         scroll_offsets: Vec<AsyncScrollOffset>,
-        key_event_messages: usize,
     }
 
     struct WheelTest {
@@ -1242,6 +1231,7 @@ mod tests {
             target: Some(scroller_of_kind(AsyncScrollNodeKind::Element)),
             page_scroll_distance: 100.0,
             arrow_scroll_distance: 40.0,
+            page_may_intercept_keys: false,
         }
     }
 
@@ -1262,28 +1252,51 @@ mod tests {
         }
     }
 
-    // NB: CompositorCore needs a raster host and a GPU backend, so this takes the steps of
-    //     CompositorCore::perform_keyboard_scroll on the context.
-    #[test]
-    fn perform_keyboard_scroll_scrolls_without_dispatch() {
+    fn keyboard_scroll_test(page_may_intercept_keys: bool) -> WheelTest {
         let mut test = WheelTest::new(AsyncScrollNodeKind::Element);
         test.context.has_async_scrolling_state = true;
         let installed_epoch = test.context.scene.current_visual_context_tree().structural_epoch;
         assert!(test.context.update_scroll_state(
             installed_epoch,
             ScrollStateSnapshot::default(),
-            keyboard_scroll_state_targeting_element(),
+            KeyboardScrollState {
+                page_may_intercept_keys,
+                ..keyboard_scroll_state_targeting_element()
+            },
         ));
+        test
+    }
+
+    // NB: CompositorCore needs a raster host and a GPU backend, so this takes the steps of
+    //     CompositorCore::perform_keyboard_scroll on the context. It covers only the scroll: a key held through its
+    //     presses and ended by its release. It doesn't cover that no key reaches the page; that holds by construction,
+    //     as perform_keyboard_scroll in core/input.rs posts no key to WebContent or the UI, unlike
+    //     handle_and_dispatch_key_event.
+    #[test]
+    fn keys_kept_from_the_page_scroll_through_a_held_key() {
+        let mut test = keyboard_scroll_test(false);
         let start = MonotonicTime::from_nanoseconds(1_000_000_000);
 
         // Two presses of a held key, as for a count of 2, then its one release.
         for _ in 0..2 {
             let key_down = arrow_down_key(KeyEventType::KeyDown);
-            assert!(test.context.box_scrolled_for_key_event(&key_down).is_some());
-            assert!(test.context.handle_key_event(&key_down, start).accepted);
+            assert!(
+                test.context
+                    .box_scrolled_for_key_event(&key_down, KeyRecipient::Browser)
+                    .is_some()
+            );
+            assert!(
+                test.context
+                    .handle_key_event(&key_down, KeyRecipient::Browser, start)
+                    .accepted
+            );
         }
         let key_up = arrow_down_key(KeyEventType::KeyUp);
-        assert!(test.context.handle_key_event(&key_up, start).accepted);
+        assert!(
+            test.context
+                .handle_key_event(&key_up, KeyRecipient::Browser, start)
+                .accepted
+        );
         assert!(test.context.boxes_scrolled_by_held_keys.is_empty());
         test.context.publish_pending_async_scroll_updates();
 
@@ -1291,7 +1304,49 @@ mod tests {
             .advance_smooth_scroll_animations(start + Duration::from_milliseconds(1000));
         assert_eq!(test.offset(), FloatPoint { x: 0.0, y: 80.0 });
         assert!(!test.recorded_updates.borrow().scroll_offsets.is_empty());
-        assert_eq!(test.recorded_updates.borrow().key_event_messages, 0);
+    }
+
+    #[test]
+    fn only_keys_kept_from_the_page_scroll_where_the_page_may_intercept_keys() {
+        let mut test = keyboard_scroll_test(true);
+        let start = MonotonicTime::from_nanoseconds(1_000_000_000);
+        let key_down = arrow_down_key(KeyEventType::KeyDown);
+
+        assert!(
+            test.context
+                .box_scrolled_for_key_event(&key_down, KeyRecipient::Page)
+                .is_none()
+        );
+        assert!(
+            !test
+                .context
+                .handle_key_event(&key_down, KeyRecipient::Page, start)
+                .accepted
+        );
+        assert!(test.context.boxes_scrolled_by_held_keys.is_empty());
+        test.context
+            .advance_smooth_scroll_animations(start + Duration::from_milliseconds(1000));
+        assert_eq!(test.offset(), FloatPoint { x: 0.0, y: 0.0 });
+
+        assert!(
+            test.context
+                .box_scrolled_for_key_event(&key_down, KeyRecipient::Browser)
+                .is_some()
+        );
+        assert!(
+            test.context
+                .handle_key_event(&key_down, KeyRecipient::Browser, start)
+                .accepted
+        );
+        let key_up = arrow_down_key(KeyEventType::KeyUp);
+        assert!(
+            test.context
+                .handle_key_event(&key_up, KeyRecipient::Browser, start)
+                .accepted
+        );
+        test.context
+            .advance_smooth_scroll_animations(start + Duration::from_milliseconds(2000));
+        assert_eq!(test.offset(), FloatPoint { x: 0.0, y: 40.0 });
     }
 
     // NB: CompositorCore::perform_keyboard_scroll has WebContent scroll for a press it isn't accepted for, so this
@@ -1299,26 +1354,59 @@ mod tests {
     //     publishes the next one.
     #[test]
     fn keys_kept_from_the_page_are_not_accepted_until_an_invalidated_state_is_published_again() {
-        let mut test = WheelTest::new(AsyncScrollNodeKind::Element);
-        test.context.has_async_scrolling_state = true;
-        let installed_epoch = test.context.scene.current_visual_context_tree().structural_epoch;
-        assert!(test.context.update_scroll_state(
-            installed_epoch,
-            ScrollStateSnapshot::default(),
-            keyboard_scroll_state_targeting_element(),
-        ));
+        let mut test = keyboard_scroll_test(false);
         let start = MonotonicTime::from_nanoseconds(1_000_000_000);
         let key_down = arrow_down_key(KeyEventType::KeyDown);
 
         test.context
             .invalidate_keyboard_scroll_state(keyboard_scroll_state_targeting_element().generation + 1);
-        assert!(test.context.box_scrolled_for_key_event(&key_down).is_none());
-        let result = test.context.handle_key_event(&key_down, start);
+        assert!(
+            test.context
+                .box_scrolled_for_key_event(&key_down, KeyRecipient::Browser)
+                .is_none()
+        );
+        let result = test.context.handle_key_event(&key_down, KeyRecipient::Browser, start);
         assert!(!result.accepted);
         assert!(test.context.boxes_scrolled_by_held_keys.is_empty());
         test.context
             .advance_smooth_scroll_animations(start + Duration::from_milliseconds(1000));
         assert_eq!(test.offset(), FloatPoint { x: 0.0, y: 0.0 });
+    }
+
+    // NB: CompositorCore::perform_keyboard_scroll posts DidNotPerformKeyboardScroll for a press exactly when
+    //     main_thread_scrolls_for_kept_key holds, so this covers which presses the main thread scrolls for.
+    #[test]
+    fn the_main_thread_scrolls_only_for_kept_key_presses_the_compositor_could_not_scroll_for() {
+        let start = MonotonicTime::from_nanoseconds(1_000_000_000);
+        let key_down = arrow_down_key(KeyEventType::KeyDown);
+        let key_up = arrow_down_key(KeyEventType::KeyUp);
+
+        let mut test = keyboard_scroll_test(false);
+        let result = test.context.handle_key_event(&key_down, KeyRecipient::Browser, start);
+        assert!(result.accepted && !result.key_found_nothing_to_scroll);
+        assert!(!test.context.main_thread_scrolls_for_kept_key(&key_down, &result));
+        let result = test.context.handle_key_event(&key_up, KeyRecipient::Browser, start);
+        assert!(!test.context.main_thread_scrolls_for_kept_key(&key_up, &result));
+
+        let mut test = keyboard_scroll_test(false);
+        test.context
+            .invalidate_keyboard_scroll_state(keyboard_scroll_state_targeting_element().generation + 1);
+        let result = test.context.handle_key_event(&key_down, KeyRecipient::Browser, start);
+        assert!(test.context.main_thread_scrolls_for_kept_key(&key_down, &result));
+        let result = test.context.handle_key_event(&key_up, KeyRecipient::Browser, start);
+        assert!(!test.context.main_thread_scrolls_for_kept_key(&key_up, &result));
+
+        let mut test = keyboard_scroll_test(false);
+        test.context.visibility = ContextVisibility::Hidden;
+        let result = test.context.handle_key_event(&key_down, KeyRecipient::Browser, start);
+        assert!(!result.accepted);
+        assert!(!test.context.main_thread_scrolls_for_kept_key(&key_down, &result));
+
+        let mut test = keyboard_scroll_test(false);
+        test.context.presents_to_client = false;
+        let result = test.context.handle_key_event(&key_down, KeyRecipient::Browser, start);
+        assert!(!result.accepted);
+        assert!(!test.context.main_thread_scrolls_for_kept_key(&key_down, &result));
     }
 
     #[test]

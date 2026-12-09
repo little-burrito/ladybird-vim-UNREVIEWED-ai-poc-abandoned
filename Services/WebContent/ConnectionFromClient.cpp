@@ -3559,6 +3559,12 @@ void ConnectionFromClient::set_has_focus(Web::PageId page_id, bool has_focus)
         page->set_has_focus(has_focus);
 }
 
+void ConnectionFromClient::set_vim_normal_mode_active(Web::PageId page_id, bool active)
+{
+    if (auto page = this->page(page_id); page.has_value())
+        page->page().set_vim_normal_mode_active(active);
+}
+
 void ConnectionFromClient::set_focused_navigable(Web::PageId page_id, Web::HTML::CrossProcessId navigable_id)
 {
     if (auto page = this->page(page_id); page.has_value())
