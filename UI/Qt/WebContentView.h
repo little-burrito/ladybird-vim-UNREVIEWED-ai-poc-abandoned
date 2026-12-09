@@ -217,6 +217,7 @@ private:
     virtual void did_open_view() override;
     virtual void did_accept_presented_backing_store(i32, Gfx::IntRect) override;
     virtual void vim_hints_changed(Vector<WebView::VimHintLabel> const&, String const& typed_prefix) override;
+    virtual void vim_scroll_target_picked(Web::DevicePixelRect) override;
 
     Web::DevicePixelSize viewport_size() const;
 

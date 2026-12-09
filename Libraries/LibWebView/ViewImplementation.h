@@ -745,6 +745,8 @@ public:
     Function<void()> on_leave_tooltip_area;
     // The vim hints to draw over the page, which only show those starting with the typed prefix. None hides them.
     Function<void(Vector<VimHintLabel> const&, String const& typed_prefix)> on_vim_hints_change;
+    // The rect of the box a vim hint picked for the keys to scroll, in device pixels of the page.
+    Function<void(Web::DevicePixelRect)> on_vim_scroll_target_pick;
     Function<void(ContentBlockingSnapshot const&)> on_content_blocking_change;
     Function<void(Utf16String const& message)> on_request_alert;
     Function<void(String const& source, Function<void(bool)> on_complete)> on_request_before_unload;

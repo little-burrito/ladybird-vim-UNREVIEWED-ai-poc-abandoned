@@ -14,6 +14,7 @@
 #include <QFontMetricsF>
 #include <QPainter>
 #include <QPainterPath>
+#include <QTimer>
 #include <QWindow>
 
 namespace Ladybird {
@@ -22,6 +23,8 @@ static constexpr qreal LABEL_PADDING_X = 3;
 static constexpr qreal LABEL_PADDING_Y = 1;
 static constexpr qreal LABEL_CORNER_RADIUS = 3;
 static constexpr int LABEL_FONT_PIXEL_SIZE = 11;
+static constexpr int SCROLL_TARGET_FLASH_MILLISECONDS = 300;
+static constexpr qreal SCROLL_TARGET_OUTLINE_WIDTH = 2;
 
 struct LabelStyle {
     QColor background;
@@ -63,13 +66,41 @@ VimHintOverlay::VimHintOverlay(QWidget& view)
     new FloatingSurfaceLayer(*this, nullptr, 0);
 #endif
     setVisible(false);
+
+    m_flash_timer = new QTimer(this);
+    m_flash_timer->setSingleShot(true);
+    m_flash_timer->setInterval(SCROLL_TARGET_FLASH_MILLISECONDS);
+    QObject::connect(m_flash_timer, &QTimer::timeout, this, [this] {
+        m_flashed_scroll_target.clear();
+        update_visibility();
+    });
 }
 
 void VimHintOverlay::set_hints(Vector<WebView::VimHintLabel> const& labels, String const& typed_prefix)
 {
     m_labels = labels;
     m_typed_prefix = typed_prefix;
-    if (m_labels.is_empty()) {
+    update_visibility();
+}
+
+void VimHintOverlay::flash_scroll_target(Web::DevicePixelRect rect)
+{
+    m_flashed_scroll_target = rect;
+    m_flash_timer->start();
+    update_visibility();
+}
+
+void VimHintOverlay::clear()
+{
+    m_flash_timer->stop();
+    m_flashed_scroll_target.clear();
+    set_hints({}, {});
+}
+
+// NB: The flash outlives the hints, which hide as the hint that picked the box ends hint mode.
+void VimHintOverlay::update_visibility()
+{
+    if (m_labels.is_empty() && !m_flashed_scroll_target.has_value()) {
         setVisible(false);
         return;
     }
@@ -77,11 +108,6 @@ void VimHintOverlay::set_hints(Vector<WebView::VimHintLabel> const& labels, Stri
     setVisible(true);
     raise();
     update();
-}
-
-void VimHintOverlay::clear()
-{
-    set_hints({}, {});
 }
 
 void VimHintOverlay::paintEvent(QPaintEvent*)
@@ -98,6 +124,20 @@ void VimHintOverlay::paintEvent(QPaintEvent*)
     // The Hub gives the rects in device pixels of the page, which starts at the top left of the view.
     auto device_pixel_ratio = devicePixelRatio();
     auto typed_prefix = qstring_from_ak_string(m_typed_prefix);
+
+    // The picked box is outlined in the colors of its hint, dashed light over dark, to show on any page.
+    if (m_flashed_scroll_target.has_value()) {
+        auto const& rect = *m_flashed_scroll_target;
+        auto style = label_style(WebView::HintTargetKind::Scrollable);
+        QRectF outline { rect.x().value() / device_pixel_ratio, rect.y().value() / device_pixel_ratio,
+            rect.width().value() / device_pixel_ratio, rect.height().value() / device_pixel_ratio };
+        outline.adjust(SCROLL_TARGET_OUTLINE_WIDTH / 2, SCROLL_TARGET_OUTLINE_WIDTH / 2, -SCROLL_TARGET_OUTLINE_WIDTH / 2, -SCROLL_TARGET_OUTLINE_WIDTH / 2);
+        painter.setBrush(Qt::NoBrush);
+        painter.setPen(QPen(style.background, SCROLL_TARGET_OUTLINE_WIDTH));
+        painter.drawRoundedRect(outline, LABEL_CORNER_RADIUS, LABEL_CORNER_RADIUS);
+        painter.setPen(QPen(style.border, SCROLL_TARGET_OUTLINE_WIDTH, Qt::DashLine));
+        painter.drawRoundedRect(outline, LABEL_CORNER_RADIUS, LABEL_CORNER_RADIUS);
+    }
 
     for (auto const& label : m_labels) {
         auto text = qstring_from_ak_string(label.label);

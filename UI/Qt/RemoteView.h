@@ -58,6 +58,7 @@ public:
     void did_update_zoom() { update_zoom(); }
     // No labels hide the vim hints.
     void did_change_vim_hints(Vector<WebView::VimHintLabel> const& labels, String const& typed_prefix) { vim_hints_changed(labels, typed_prefix); }
+    void did_pick_vim_scroll_target(Web::DevicePixelRect rect) { vim_scroll_target_picked(rect); }
     void did_get_selected_text(u64 request_id, Optional<ByteString>);
     void did_finish_close_preflight(u64 request_id, bool may_close);
     void did_get_page_dumps(u64 request_id, Optional<String>);
@@ -321,6 +322,7 @@ protected:
     virtual Optional<ScreenRects> screen_rects() const = 0;
     virtual void update_zoom() { }
     virtual void vim_hints_changed(Vector<WebView::VimHintLabel> const&, String const&) { }
+    virtual void vim_scroll_target_picked(Web::DevicePixelRect) { }
     virtual void did_open_view() { }
     static Gfx::IntRect rect_fitting_frame(Gfx::IntSize frame_size, Gfx::IntSize target_size) { return Hub::View::rect_fitting_frame(frame_size, target_size); }
 

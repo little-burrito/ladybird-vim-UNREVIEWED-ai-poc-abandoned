@@ -3916,8 +3916,12 @@ void ViewImplementation::did_execute_vim_command(VimCommand const& command)
         // NB: The target is activated on the page that collected it, which knows its node.
         auto index = m_vim_hint_labels.find_first_index(command.hint_label);
         if (index.has_value() && m_vim_hint_page && m_vim_hint_page->is_open()) {
+            auto const& target = m_vim_hint_targets[*index];
             grant_user_input_of_vim_hint_key(*m_vim_hint_page);
-            m_vim_hint_page->async_activate_hint_target(m_vim_hint_targets[*index].node_id, command.hint_action == VimHintAction::OpenInNewTab);
+            m_vim_hint_page->async_activate_hint_target(target.node_id, command.hint_action == VimHintAction::OpenInNewTab);
+            // A box the keys now scroll changes nothing on the page, so the UI shows which one it is.
+            if (target.kind == HintTargetKind::Scrollable && on_vim_scroll_target_pick)
+                on_vim_scroll_target_pick(target.rect);
         }
         forget_vim_hint_targets();
         break;

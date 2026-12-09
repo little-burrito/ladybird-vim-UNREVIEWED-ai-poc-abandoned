@@ -479,6 +479,11 @@ void View::forward_callbacks_to_ui(bool is_tab)
             ui->async_view_vim_hints_changed(view_id(), labels, typed_prefix);
     };
 
+    on_vim_scroll_target_pick = [this](auto rect) {
+        if (auto* ui = ConnectionFromUI::the())
+            ui->async_view_vim_scroll_target_picked(view_id(), rect);
+    };
+
     on_content_blocking_change = [this](auto const&... arguments) {
         if (auto* ui = ConnectionFromUI::the()) {
             push_state_to_ui();

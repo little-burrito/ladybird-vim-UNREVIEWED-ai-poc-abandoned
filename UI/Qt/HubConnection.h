@@ -210,6 +210,7 @@ private:
     virtual void view_enter_tooltip_area(u64 view_id, ByteString tooltip) override;
     virtual void view_leave_tooltip_area(u64 view_id) override;
     virtual void view_vim_hints_changed(u64 view_id, Vector<WebView::VimHintLabel> labels, String typed_prefix) override;
+    virtual void view_vim_scroll_target_picked(u64 view_id, Web::DevicePixelRect rect) override;
     virtual void view_content_blocking_change(u64 view_id, WebView::ContentBlockingSnapshot snapshot) override;
     virtual void view_request_alert(u64 view_id, Utf16String message) override;
     virtual void view_request_confirm(u64 view_id, Utf16String message) override;

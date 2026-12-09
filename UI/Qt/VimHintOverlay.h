@@ -6,12 +6,15 @@
 
 #pragma once
 
+#include <AK/Optional.h>
 #include <AK/String.h>
 #include <AK/Vector.h>
 #include <AK/kmalloc.h>
 #include <LibWebCommon/WebView/HintTarget.h>
 
 #include <QWidget>
+
+class QTimer;
 
 namespace Ladybird {
 
@@ -24,6 +27,8 @@ public:
 
     // No labels hide the overlay.
     void set_hints(Vector<WebView::VimHintLabel> const&, String const& typed_prefix);
+    // Outlines the box a hint picked for the keys to scroll, for a moment, in device pixels of the page.
+    void flash_scroll_target(Web::DevicePixelRect);
     // Hides everything the overlay shows.
     void clear();
 
@@ -31,8 +36,12 @@ protected:
     virtual void paintEvent(QPaintEvent*) override;
 
 private:
+    void update_visibility();
+
     Vector<WebView::VimHintLabel> m_labels;
     String m_typed_prefix;
+    Optional<Web::DevicePixelRect> m_flashed_scroll_target;
+    QTimer* m_flash_timer { nullptr };
 };
 
 }

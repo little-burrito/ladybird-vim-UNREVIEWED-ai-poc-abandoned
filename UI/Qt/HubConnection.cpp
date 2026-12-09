@@ -1060,6 +1060,12 @@ void HubConnection::view_vim_hints_changed(u64 view_id, Vector<WebView::VimHintL
         view->did_change_vim_hints(labels, typed_prefix);
 }
 
+void HubConnection::view_vim_scroll_target_picked(u64 view_id, Web::DevicePixelRect rect)
+{
+    if (auto* view = RemoteView::find(view_id))
+        view->did_pick_vim_scroll_target(rect);
+}
+
 void HubConnection::view_content_blocking_change(u64 view_id, WebView::ContentBlockingSnapshot snapshot)
 {
     if (auto* view = RemoteView::find(view_id); view && view->on_content_blocking_change)

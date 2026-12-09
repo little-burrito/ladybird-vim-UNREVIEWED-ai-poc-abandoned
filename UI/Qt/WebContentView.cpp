@@ -2189,6 +2189,13 @@ void WebContentView::vim_hints_changed(Vector<WebView::VimHintLabel> const& labe
     m_vim_hint_overlay->set_hints(labels, typed_prefix);
 }
 
+void WebContentView::vim_scroll_target_picked(Web::DevicePixelRect rect)
+{
+    // NB: The overlay is there, as the hint that picked the box was on it.
+    if (m_vim_hint_overlay)
+        m_vim_hint_overlay->flash_scroll_target(rect);
+}
+
 void WebContentView::did_open_view()
 {
     set_crash_overlay_visible(false);

@@ -683,8 +683,12 @@ TEST_CASE(scrollable_hint_into_cross_site_iframe_scrolls_it)
     press_key(view, Web::UIEvents::KeyCode::Key_F, 'f');
     spin_until("the hints"sv, [&] { return hints.showing(); });
     EXPECT_EQ(hints.updates.last(), (Vector<String> { "s"_string }));
+    // The UI hears which box the keys scroll now, to show it.
+    Optional<Web::DevicePixelRect> picked_scroll_target;
+    view.on_vim_scroll_target_pick = [&](Web::DevicePixelRect rect) { picked_scroll_target = rect; };
     type_hint(view, "s"sv);
     EXPECT(view.vim_mode() == WebView::VimMode::Normal);
+    EXPECT(picked_scroll_target.has_value() && !picked_scroll_target->is_empty());
 
     // The page reports the focus after asking the browser to focus the frame's process, so the browser knows of it.
     view.run_javascript("wait_for_frame_focus()"_string);
@@ -704,9 +708,13 @@ TEST_CASE(f_then_label_follows_link)
     HintRecorder hints { view };
 
     start_hints(view, hints);
+    // Following a link picks no box to scroll.
+    bool picked_scroll_target = false;
+    view.on_vim_scroll_target_pick = [&](Web::DevicePixelRect) { picked_scroll_target = true; };
     type_hint(view, "s"sv);
     EXPECT(view.vim_mode() == WebView::VimMode::Normal);
     EXPECT(!hints.showing());
+    EXPECT(!picked_scroll_target);
     spin_until("the link's load"sv, [&] { return view.url() == fixture.url("/plain"sv); });
 }
 
