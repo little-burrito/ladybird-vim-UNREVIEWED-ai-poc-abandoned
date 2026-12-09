@@ -17,9 +17,11 @@
 #include <LibWebCommon/UIEvents/KeyCode.h>
 #include <LibWebCommon/UIEvents/MouseButton.h>
 #include <LibWebView/Application.h>
+#include <LibWebView/CanonicalTraversable.h>
 #include <LibWebView/HeadlessWebView.h>
 #include <LibWebView/Utilities.h>
 #include <LibWebView/VimController.h>
+#include <LibWebView/WebContentPage.h>
 
 // With vim keybindings on, the browser owns every key in normal mode: the page sees no keydown, keyup or input, even
 // with a field focused. Only the user enters insert mode, by clicking into a field or pressing i. A page focusing a
@@ -77,6 +79,29 @@ constexpr auto tall_frame_page = VIM_KEY_GATE_PAGE("")
     "}"
     "frame.addEventListener(\"load\", () => { frame.focus(); document.title = \"frame focused\"; });"
     "</script>"sv;
+
+// A tall page with a tall frame of another site, so of another process, alone, so its hint is s. The frame tells the
+// page how far it has scrolled when asked.
+constexpr auto cross_site_frame_page = "<!DOCTYPE html>"
+    "<iframe id=\"frame\" style=\"display:block;width:400px;height:200px\"></iframe>"
+    "<div style=\"height:10000px\"></div>"
+    "<script>"
+    "addEventListener(\"message\", event => { document.title = event.data; });"
+    "function probe_scroll(n) { document.title = n + \"|\" + scrollY; }"
+    "function probe_frame_scroll(n) { frame.contentWindow.postMessage(n, \"*\"); }"
+    "function wait_for_frame_focus() {"
+    "    if (document.activeElement === frame)"
+    "        document.title = \"frame focused\";"
+    "    else"
+    "        setTimeout(wait_for_frame_focus, 10);"
+    "}"
+    "frame.addEventListener(\"load\", () => { document.title = \"frame loaded\"; });"
+    "frame.src = location.protocol + \"//localhost:\" + location.port + \"/cross-site-tall\";"
+    "</script>"sv;
+
+constexpr auto cross_site_tall_page = "<!DOCTYPE html>"
+    "<div style=\"height:10000px\"></div>"
+    "<script>addEventListener(\"message\", event => parent.postMessage(event.data + \"|\" + scrollY, \"*\"));</script>"sv;
 
 // Two links side by side over a field, so their hints are s, a and d, in that order.
 constexpr auto hints_page = "<!DOCTYPE html>"
@@ -136,7 +161,7 @@ public:
     TestFixture(StringView name, Vim vim, Input input = Input::MaySynthesize)
         : m_environment(name)
         , m_application(create_application(m_environment, input))
-        , m_server([](StringView path) { return Test::PageResponse { .body = path == "/autofocus"sv ? autofocus_page : path == "/tall"sv ? tall_page : path == "/tall-autofocus"sv ? tall_autofocus_page : path == "/tall-frame"sv ? tall_frame_page : path == "/hints"sv ? hints_page : path == "/blank-hint"sv ? blank_hint_page : plain_page, .hold = path == "/held"sv }; })
+        , m_server([](StringView path) { return Test::PageResponse { .body = path == "/autofocus"sv ? autofocus_page : path == "/tall"sv ? tall_page : path == "/tall-autofocus"sv ? tall_autofocus_page : path == "/tall-frame"sv ? tall_frame_page : path == "/hints"sv ? hints_page : path == "/blank-hint"sv ? blank_hint_page : path == "/cross-site-frame"sv ? cross_site_frame_page : path == "/cross-site-tall"sv ? cross_site_tall_page : plain_page, .hold = path == "/held"sv }; })
     {
         WebView::Application::settings().set_vim_keybindings_enabled(vim == Vim::On);
 
@@ -626,6 +651,34 @@ TEST_CASE(j_scrolls_picked_scroller_while_frame_is_focused)
     press_key(view, Web::UIEvents::KeyCode::Key_J, 'j');
     EXPECT(fixture.settled_scroll_y(0, "probe_scroller_scroll"sv) > 0);
     EXPECT_EQ(fixture.scroll_y("probe_frame_scroll"sv), 0);
+    EXPECT_EQ(fixture.scroll_y(), 0);
+    EXPECT(view.vim_mode() == WebView::VimMode::Normal);
+}
+
+// The keys scroll a frame another process hosts there, once a hint has focused it.
+TEST_CASE(scrollable_hint_into_cross_site_iframe_scrolls_it)
+{
+    TestFixture fixture { "TestVimKeyGateHintCrossSiteFrame"sv, TestFixture::Vim::On };
+    auto& view = fixture.view();
+    fixture.load("/cross-site-frame"sv);
+    fixture.wait_for_title("frame loaded"sv);
+    auto& traversable = view.traversable();
+    VERIFY(traversable.children().size() == 1);
+    VERIFY(!view.page().hosts_active_document_of(*traversable.children().first()));
+    HintRecorder hints { view };
+
+    press_key(view, Web::UIEvents::KeyCode::Key_F, 'f');
+    spin_until("the hints"sv, [&] { return hints.showing(); });
+    EXPECT_EQ(hints.updates.last(), (Vector<String> { "s"_string }));
+    type_hint(view, "s"sv);
+    EXPECT(view.vim_mode() == WebView::VimMode::Normal);
+
+    // The page reports the focus after asking the browser to focus the frame's process, so the browser knows of it.
+    view.run_javascript("wait_for_frame_focus()"_string);
+    fixture.wait_for_title("frame focused"sv);
+
+    press_key(view, Web::UIEvents::KeyCode::Key_J, 'j');
+    EXPECT(fixture.settled_scroll_y(0, "probe_frame_scroll"sv) > 0);
     EXPECT_EQ(fixture.scroll_y(), 0);
     EXPECT(view.vim_mode() == WebView::VimMode::Normal);
 }
