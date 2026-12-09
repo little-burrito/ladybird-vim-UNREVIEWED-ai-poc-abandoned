@@ -16,7 +16,6 @@ use crate::dom::id_map::get_an_element_by_id;
 use crate::dom::node::NodeCell;
 use crate::dom::node_class::NodeClassId;
 use crate::dom::node_ref::NodeRef;
-use crate::html::focus::FocusTrigger;
 use crate::html::form_controls::is_disabled_form_control;
 use crate::html::form_owner::form_owner;
 use crate::html::form_owner::is_form_associated_custom_element;
@@ -170,13 +169,9 @@ pub(crate) fn activation_behavior(
         return;
     }
 
-    // NB: A label the user clicks gives focus that the user gave with the pointer, like a click on the control.
-    let focus_trigger = if event.is_trusted() {
-        FocusTrigger::Click
-    } else {
-        FocusTrigger::Other
-    };
-    hooks::run_focusing_steps(main_thread, control, focus_trigger);
+    // NB: The client hears that the user focused the control when the user clicked the label. The focus is otherwise
+    //     the same as the focus that a label which script clicks gives.
+    hooks::run_focusing_steps(main_thread, control, event.is_trusted());
 }
 
 /// The labeled control of `label`, a label element, for C++.

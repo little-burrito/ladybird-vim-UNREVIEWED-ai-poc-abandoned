@@ -4451,9 +4451,16 @@ public:
         return true;
     }
 
-    static void run_focusing_steps(Node* element, RustFFI::FocusTrigger focus_trigger)
+    static void run_focusing_steps(Node* element, bool focus_is_by_user)
     {
-        HTML::run_focusing_steps(element, nullptr, static_cast<HTML::FocusTrigger>(focus_trigger));
+        if (!focus_is_by_user) {
+            HTML::run_focusing_steps(element);
+            return;
+        }
+        auto& document = element->document();
+        auto previous_target = document.exchange_focus_target_by_user(element->unique_id());
+        HTML::run_focusing_steps(element);
+        (void)document.exchange_focus_target_by_user(previous_target);
     }
 
     static void* create_dom_token_list(Node* element, RustFFI::TokenListAttribute attribute)

@@ -4492,9 +4492,12 @@ void Document::set_focused_area(GC::Ptr<Node> node, InvalidateFocusPseudoClasses
         m_writing_suggestion_controller->did_focus(m_focused_area);
 
     // NB: The client hears when an editable element loses focus, and when one gains focus that the user gave with the
-    //     pointer or the keyboard, but not focus that the page gives itself, such as with focus() or autofocus.
+    //     pointer, the keyboard or a click on a label, but not focus that the page gives itself, such as with focus()
+    //     or autofocus. The last focus trigger is stale when the focused area changes outside the focusing steps, such
+    //     as when the focused element is removed, but the new area is then null or the viewport, which is not editable.
     auto blurred_editable = old_focused_area && HTML::is_text_editable(*old_focused_area);
-    auto focus_was_by_user = m_last_focus_trigger == HTML::FocusTrigger::Click || m_last_focus_trigger == HTML::FocusTrigger::Key;
+    auto focus_was_by_user = m_last_focus_trigger == HTML::FocusTrigger::Click || m_last_focus_trigger == HTML::FocusTrigger::Key
+        || (node && m_focus_target_by_user == node->unique_id());
     auto focused_editable_by_user = node && focus_was_by_user && HTML::is_text_editable(*node);
     if (blurred_editable || focused_editable_by_user)
         page().did_change_editable_focus(blurred_editable, focused_editable_by_user);

@@ -41,7 +41,6 @@ use super::steps::children_changed_steps_do_nothing;
 use super::steps::element_has_list_owner;
 use super::strings::BorrowedString;
 use crate::html::close_watcher::CloseWatcherManagerField;
-use crate::html::focus::FocusTrigger;
 use crate::html::image::ImageCore;
 use crate::html::media_data::MediaBufferedAhead;
 use crate::html::text_control::SelectionSource;
@@ -477,7 +476,7 @@ pub struct ElementStepHooks {
     /// See [`click_labeled_control`].
     pub click_labeled_control: unsafe extern "C" fn(label: RawNodeRef, event: RawEventRef, control: RawNodeRef) -> bool,
     /// See [`run_focusing_steps`].
-    pub run_focusing_steps: unsafe extern "C" fn(element: RawNodeRef, focus_trigger: FocusTrigger),
+    pub run_focusing_steps: unsafe extern "C" fn(element: RawNodeRef, focus_is_by_user: bool),
     /// See [`create_dom_token_list`].
     pub create_dom_token_list:
         unsafe extern "C" fn(element: RawNodeRef, attribute: TokenListAttribute) -> NonNull<c_void>,
@@ -981,14 +980,14 @@ pub(crate) fn click_labeled_control(
     unsafe { (hooks(main_thread).element_steps.click_labeled_control)(label, event, control) }
 }
 
-/// Runs the focusing steps for `element`, with what causes the focus.
+/// Runs the focusing steps for `element`, with whether the user caused the focus, which only the client hears of.
 /// https://html.spec.whatwg.org/multipage/interaction.html#focusing-steps
 ///
 /// Can run script, allocate and change the tree.
 #[inline]
-pub(crate) fn run_focusing_steps(main_thread: &mut MainThread<'_>, element: NodeRef, focus_trigger: FocusTrigger) {
+pub(crate) fn run_focusing_steps(main_thread: &mut MainThread<'_>, element: NodeRef, focus_is_by_user: bool) {
     // SAFETY: The callback is called on the main thread with a live element.
-    unsafe { (hooks(main_thread).element_steps.run_focusing_steps)(element, focus_trigger) };
+    unsafe { (hooks(main_thread).element_steps.run_focusing_steps)(element, focus_is_by_user) };
 }
 
 /// Has the style engine restyle `element`, whose validity may have changed, and the elements whose style depends on it.

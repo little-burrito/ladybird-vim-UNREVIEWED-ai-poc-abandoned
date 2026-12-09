@@ -849,6 +849,10 @@ public:
     HTML::FocusTrigger last_focus_trigger() const { return m_last_focus_trigger; }
     void set_last_focus_trigger(HTML::FocusTrigger trigger) { m_last_focus_trigger = trigger; }
 
+    // The node that the focusing steps currently running focus because of the user, such as when the user clicks a
+    // label, though their trigger says otherwise. Only the client hears of it, see set_focused_area().
+    Optional<UniqueNodeID> exchange_focus_target_by_user(Optional<UniqueNodeID> target) { return exchange(m_focus_target_by_user, target); }
+
     // Whether the user last moved focus with a pointing device and hasn't used the keyboard since. Focus that a script
     // moves leaves this alone, since this decides whether that focus is indicated.
     bool last_user_focus_was_by_pointer() const { return m_last_user_focus_was_by_pointer; }
@@ -2150,6 +2154,7 @@ private:
     GC::Ptr<Node> m_sequential_focus_navigation_starting_point;
 
     HTML::FocusTrigger m_last_focus_trigger { HTML::FocusTrigger::Other };
+    Optional<UniqueNodeID> m_focus_target_by_user;
     bool m_last_user_focus_was_by_pointer { false };
     GC::Ptr<Node> m_focus_visibility_request_target;
     bool m_requested_focus_visibility { false };

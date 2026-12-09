@@ -343,7 +343,7 @@ void FormAssociatedTextControlElement::web_authentication_field_received_focus(F
 {
     set_text_control_flag(DOM::RustFFI::TEXT_CONTROL_USER_INTERACTED_SINCE_FOCUS, false);
     // NB: Only on focus that the user gave with the pointer or the keyboard. A page can focus a control in many ways
-    //     without the user, such as with autofocus, with a fragment or with a label that script clicks.
+    //     without the user, such as with autofocus, with a fragment or with the activation of a label.
     if (trigger == FocusTrigger::Click || trigger == FocusTrigger::Key)
         user_interacted_with_web_authentication_field();
 }

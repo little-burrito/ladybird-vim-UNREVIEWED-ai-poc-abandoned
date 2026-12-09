@@ -334,7 +334,7 @@ pub(crate) fn run_dialog_focusing_steps(main_thread: &mut MainThread<'_>, subjec
     };
 
     // 6. Run the focusing steps for control.
-    hooks::run_focusing_steps(main_thread, control, FocusTrigger::Other);
+    hooks::run_focusing_steps(main_thread, control, false);
 
     clear_autofocus_candidates_of_top_document(main_thread, control);
 }
@@ -366,7 +366,7 @@ pub(crate) fn run_popover_focusing_steps(main_thread: &mut MainThread<'_>, subje
     };
 
     // 6. Run the focusing steps given control.
-    hooks::run_focusing_steps(main_thread, control, FocusTrigger::Other);
+    hooks::run_focusing_steps(main_thread, control, false);
 
     clear_autofocus_candidates_of_top_document(main_thread, control);
 }
