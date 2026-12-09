@@ -765,18 +765,28 @@ EventResult Page::handle_keyup(UIEvents::KeyCode key, unsigned modifiers, u32 co
     return navigable->event_handler().handle_keyup(key, modifiers, code_point, repeat, physical_key);
 }
 
+void Page::perform_browser_keyboard_scroll(UIEvents::KeyCode key, u32 count)
+{
+    if (auto navigable = hosted_focused_navigable())
+        perform_browser_keyboard_scroll_in(*navigable, key, count);
+}
+
 void Page::perform_browser_keyboard_scroll_in_top_level_document(UIEvents::KeyCode key)
 {
-    if (!has_local_traversable())
-        return;
-    auto navigable = local_traversable();
-    auto document = navigable->active_document();
+    if (has_local_traversable())
+        perform_browser_keyboard_scroll_in(*local_traversable(), key, 1);
+}
+
+void Page::perform_browser_keyboard_scroll_in(HTML::LocalNavigable& navigable, UIEvents::KeyCode key, u32 count)
+{
+    auto document = navigable.active_document();
     if (!document || !document->is_fully_active())
         return;
-    navigable->adopt_pending_async_scroll_offsets(Compositing::AsyncScrollUpdateFreshness::Pushed);
-    // NB: The key's one press is released at once, which ends the scroll gesture, as a real key's release would.
-    auto& event_handler = navigable->event_handler();
-    event_handler.perform_scroll_key_default_action(*document, key, 0);
+    navigable.local_root()->adopt_pending_async_scroll_offsets(Compositing::AsyncScrollUpdateFreshness::Pushed);
+    // NB: The key stays held through its presses, and its one release ends the scroll gesture, as a real key's would.
+    auto& event_handler = navigable.event_handler();
+    for (u32 i = 0; i < min(count, 1000u); ++i)
+        event_handler.perform_scroll_key_default_action(*document, key, 0);
     event_handler.release_held_scroll_key();
 }
 
@@ -839,6 +849,12 @@ void Page::keyboard_scroll_event_path_changed(DOM::EventTarget const& target)
 
 void Page::keyboard_scroll_dom_tree_changed(DOM::Node const& subtree)
 {
+    // NB: A box a vim hint picked that leaves the tree is let go of, so that it isn't the target again once reinserted.
+    if (has_local_traversable()) {
+        auto& event_handler = local_traversable()->event_handler();
+        if (auto target = event_handler.hint_scroll_target(); target && subtree.is_shadow_including_inclusive_ancestor_of(*target))
+            event_handler.set_hint_scroll_target(nullptr);
+    }
     if (!m_keyboard_scroll_state_is_current || !has_local_traversable())
         return;
     auto document = local_traversable()->active_document();

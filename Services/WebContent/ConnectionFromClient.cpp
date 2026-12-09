@@ -3309,6 +3309,12 @@ void ConnectionFromClient::clear_hint_scroll_target(Web::PageId page_id)
         Web::clear_hint_scroll_target(page->page());
 }
 
+void ConnectionFromClient::perform_keyboard_scroll_in_focused_navigable(Web::PageId page_id, Web::UIEvents::KeyCode key, u32 count)
+{
+    if (auto page = this->page(page_id); page.has_value())
+        page->page().perform_browser_keyboard_scroll(key, count);
+}
+
 void ConnectionFromClient::perform_keyboard_scroll_in_top_level_document(Web::PageId page_id, Web::UIEvents::KeyCode key)
 {
     if (auto page = this->page(page_id); page.has_value())

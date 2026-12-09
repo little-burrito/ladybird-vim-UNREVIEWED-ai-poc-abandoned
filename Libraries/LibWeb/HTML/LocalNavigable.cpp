@@ -1109,8 +1109,11 @@ Optional<UniqueNodeID> LocalNavigable::active_document_id() const
 
 void LocalNavigable::set_active_document(GC::Ptr<DOM::Document> document)
 {
-    if (is_top_level_traversable() && m_active_document != document)
+    if (is_top_level_traversable() && m_active_document != document) {
         page().invalidate_compositor_keyboard_scroll_state();
+        // NB: A box a vim hint picked in the outgoing document doesn't come back with it from the back/forward cache.
+        m_event_handler.set_hint_scroll_target(nullptr);
+    }
     if (m_active_document && m_active_document != document) {
         // The outgoing document's frame in flight reaches the compositor before any of the new one's.
         (void)presenter();

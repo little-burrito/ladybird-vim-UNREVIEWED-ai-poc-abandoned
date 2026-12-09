@@ -53,6 +53,9 @@
             document.getElementById("button").addEventListener("click", () => println("button clicked"));
             internals.activateVimHintTarget(indexOfTarget("button#button"), false);
             println(`scroll target after clicking button: ${internals.vimKeyboardScrollTarget()}`);
+
+            internals.activateVimHintTarget(indexOfTarget("iframe#frame"), false);
+            println(`frame focused: ${document.activeElement === document.getElementById("frame")}`);
             done();
         }));
     });

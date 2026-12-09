@@ -1986,13 +1986,11 @@ GC::Ptr<DOM::Node> EventHandler::scroll_target_for_key_input() const
     auto document = m_navigable->active_document();
     if (!document)
         return nullptr;
-    // A node a vim hint picked stays the target until a press or a focus change picks another. Once it leaves the
-    // document, or the document stops being shown, it is let go of, so that coming back doesn't make it one again.
-    if (auto hint_scroll_target = m_hint_scroll_target.ptr()) {
-        if (hint_scroll_target->is_connected() && &hint_scroll_target->document() == document.ptr())
-            return hint_scroll_target;
-        m_hint_scroll_target = nullptr;
-    }
+    // A node a vim hint picked stays the target until a press or a focus change picks another, while it is in the
+    // document.
+    auto hint_scroll_target = m_hint_scroll_target.ptr();
+    if (hint_scroll_target && hint_scroll_target->is_connected() && &hint_scroll_target->document() == document.ptr())
+        return hint_scroll_target;
     if (auto focused_area = document->focused_area())
         return focused_area;
     // Clicking a non-focusable scroll container still makes it the target of subsequent scroll keys.

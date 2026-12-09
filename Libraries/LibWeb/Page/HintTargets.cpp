@@ -19,7 +19,9 @@
 #include <LibWeb/HTML/HTMLTextAreaElement.h>
 #include <LibWeb/HTML/LocalNavigable.h>
 #include <LibWeb/HTML/NavigableContainer.h>
+#include <LibWeb/HTML/RemoteNavigable.h>
 #include <LibWeb/Layout/Node.h>
+#include <LibWeb/Layout/Viewport.h>
 #include <LibWeb/Page/EventHandler.h>
 #include <LibWeb/Page/HintTargets.h>
 #include <LibWeb/Page/Page.h>
@@ -83,11 +85,34 @@ static bool is_clickable(DOM::Element const& element)
     return element.has_event_listener(HTML::EventNames::click);
 }
 
+// Whether the keys may scroll the document a frame shows once the frame has focus. A document another process hosts
+// can't be looked into, so it may be.
+static bool shows_scrollable_document(DOM::Element const& element)
+{
+    auto const* container = as_if<HTML::NavigableContainer>(element);
+    if (!container || container->suppresses_viewport_scrolling())
+        return false;
+    auto content_navigable = container->content_navigable();
+    if (!content_navigable)
+        return false;
+    if (is<HTML::RemoteNavigable>(*content_navigable))
+        return true;
+    auto const* document = container->content_document_without_origin_check();
+    if (!document || !document->is_fully_active() || !document->has_committed_viewport_box())
+        return false;
+    Layout::ForcedReadScope read { *document };
+    auto const* viewport = document->layout_node(read);
+    return viewport && Painting::minimum_scroll_offset(*viewport) != Painting::maximum_scroll_offset(*viewport);
+}
+
 static bool is_scrollable(DOM::Element const& element, Layout::Node const& layout_node)
 {
-    // NB: Keys the browser keeps from the page scroll the boxes of the top-level document only, as every other
-    //     document is presented in a compositor context of its own. A box in one of those, or a frame that shows one,
-    //     would be a target that does nothing.
+    // A focused frame is scrolled in its own document, as its keys go there.
+    if (shows_scrollable_document(element))
+        return true;
+    // NB: Keys the browser keeps from the page scroll the boxes of the top-level document only, besides the document
+    //     of a focused frame, as every other document is presented in a compositor context of its own. A box in one
+    //     of those would be a target that does nothing.
     auto navigable = element.document().navigable();
     if (!navigable || !navigable->is_top_level_traversable())
         return false;
@@ -135,6 +160,20 @@ static void collect_candidates_in_document(DOM::Document& document, Vector<Candi
     });
 }
 
+// Whether a node a click hits is the element, is inside it, or is in a document that a frame the element is shows.
+static bool hit_is_in_element(DOM::Element const& element, DOM::Node const& hit)
+{
+    for (GC::Ptr<DOM::Node const> node = &hit; node;) {
+        if (element.is_shadow_including_inclusive_ancestor_of(*node))
+            return true;
+        auto navigable = node->document().navigable();
+        if (!navigable)
+            return false;
+        node = navigable->container().ptr();
+    }
+    return false;
+}
+
 static Vector<Candidate> collect_candidates(Page& page)
 {
     if (!page.has_local_traversable())
@@ -155,7 +194,7 @@ static Vector<Candidate> collect_candidates(Page& page)
     // An element counts only where it is what a click at its center would hit, and not covered there by another.
     candidates.remove_all_matching([&](Candidate const& candidate) {
         auto hit = root->event_handler().target_node_for_mouse_position(candidate.visible_rect.center());
-        return !hit || !candidate.element->is_shadow_including_inclusive_ancestor_of(*hit);
+        return !hit || !hit_is_in_element(*candidate.element, *hit);
     });
     return candidates;
 }
@@ -198,6 +237,11 @@ void activate_hint_target(Page& page, UniqueNodeID node_id, bool open_in_new_tab
         HTML::run_focusing_steps(element.ptr(), nullptr, HTML::FocusTrigger::Key);
         return;
     case WebView::HintTargetKind::Scrollable: {
+        // NB: The keys scroll the document of a focused frame, wherever it is hosted.
+        if (is<HTML::NavigableContainer>(*element)) {
+            HTML::run_focusing_steps(element.ptr(), nullptr, HTML::FocusTrigger::Key);
+            return;
+        }
         auto root = page.local_traversable();
         root->event_handler().set_hint_scroll_target(element.ptr());
         page.invalidate_compositor_keyboard_scroll_state();

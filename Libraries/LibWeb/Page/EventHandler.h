@@ -414,8 +414,7 @@ private:
     GC::Ptr<DOM::Node> m_legacy_mouse_boundary_ancestor_in_dispatch;
 
     GC::Weak<DOM::Node> m_last_mousedown_target;
-    // NB: Mutable so that looking up the target can let go of one that no longer applies.
-    mutable GC::Weak<DOM::Node> m_hint_scroll_target;
+    GC::Weak<DOM::Node> m_hint_scroll_target;
     GC::Weak<DOM::Node> m_mousedown_target;
     bool m_mousedown_was_locked { false };
     GC::Weak<HTML::LocalNavigable> m_nested_navigable_under_pointer;

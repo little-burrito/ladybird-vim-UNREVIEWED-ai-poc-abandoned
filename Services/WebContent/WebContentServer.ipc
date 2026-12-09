@@ -275,6 +275,7 @@ endpoint WebContentServer routed by Web::PageId page_id
     collect_hint_targets(Web::PageId page_id, u64 request_id) =|
     activate_hint_target(Web::PageId page_id, Web::UniqueNodeID node_id, bool open_in_new_tab) =|
     clear_hint_scroll_target(Web::PageId page_id) =|
+    perform_keyboard_scroll_in_focused_navigable(Web::PageId page_id, Web::UIEvents::KeyCode key, u32 count) =|
     perform_keyboard_scroll_in_top_level_document(Web::PageId page_id, Web::UIEvents::KeyCode key) =|
 
     set_content_blocking_policy(Web::PageId page_id, bool enabled, Vector<String> disabled_sites) =|

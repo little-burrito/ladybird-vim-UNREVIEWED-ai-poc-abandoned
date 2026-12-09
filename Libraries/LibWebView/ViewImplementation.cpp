@@ -3841,6 +3841,12 @@ void ViewImplementation::perform_vim_scroll(Web::UIEvents::KeyCode arrow_key, u3
 {
     // NB: A count is the user's to type, so it's bounded to keep a long one from flooding the compositor.
     count = min(count, 1000u);
+    // NB: The compositor scrolls for such keys in the top-level document only, as every other document is presented in
+    //     a context of its own. A focused frame is scrolled where it's hosted, as the key's default action would there.
+    if (auto const& focused_navigable_id = traversable().focused_navigable_id(); focused_navigable_id.has_value() && *focused_navigable_id != traversable().id()) {
+        focused_navigable_host().async_perform_keyboard_scroll_in_focused_navigable(arrow_key, count);
+        return;
+    }
     // The key stays held through its presses, and its one release ends the scroll gesture, as a real key's would.
     for (u32 i = 0; i < count; ++i) {
         if (!page().perform_keyboard_scroll({ .type = Web::KeyEvent::Type::KeyDown, .key = arrow_key })) {

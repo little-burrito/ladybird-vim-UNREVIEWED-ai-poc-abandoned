@@ -63,65 +63,12 @@ constexpr auto tall_frame_page = VIM_KEY_GATE_PAGE("")
     "for (const type of ['keydown', 'keyup', 'input'])"
     "    addEventListener(type, () => parent.note(type), true);"
     "</script>\"></iframe>"
-    "<div id=\"scroller\" style=\"margin-top:10px;width:400px;height:100px;overflow:auto\"><div style=\"height:1000px\"></div></div>"
     "<div style=\"height:10000px\"></div>"
     "<script>"
     "function note(type) { log.push(type); report(); }"
     "function probe_scroll(n) { document.title = n + \"|\" + scrollY; }"
     "function probe_frame_scroll(n) { document.title = n + \"|\" + frame.contentWindow.scrollY; }"
-    "function probe_scroller_scroll(n) { document.title = n + \"|\" + scroller.scrollTop; }"
-    "function pick_scroller() {"
-    "    const targets = JSON.parse(internals.vimHintTargets());"
-    "    internals.activateVimHintTarget(targets.findIndex(target => target.element === \"div#scroller\"), false);"
-    "    document.title = \"scroller picked, frame focused: \" + (document.activeElement === frame);"
-    "}"
     "frame.addEventListener(\"load\", () => { frame.focus(); document.title = \"frame focused\"; });"
-    "</script>"sv;
-
-// A tall page with a tall frame of another site, so of another process, alone, so its hint is s. The frame tells the
-// page how far it has scrolled when asked.
-constexpr auto cross_site_frame_page = "<!DOCTYPE html>"
-    "<iframe id=\"frame\" style=\"display:block;width:400px;height:200px\"></iframe>"
-    "<div style=\"height:10000px\"></div>"
-    "<script>"
-    "addEventListener(\"message\", event => { document.title = event.data; });"
-    "function probe_scroll(n) { document.title = n + \"|\" + scrollY; }"
-    "function probe_frame_scroll(n) { frame.contentWindow.postMessage(n, \"*\"); }"
-    "function wait_for_frame_focus() {"
-    "    if (document.activeElement === frame)"
-    "        document.title = \"frame focused\";"
-    "    else"
-    "        setTimeout(wait_for_frame_focus, 10);"
-    "}"
-    "frame.addEventListener(\"load\", () => { document.title = \"frame loaded\"; });"
-    "frame.src = location.protocol + \"//localhost:\" + location.port + \"/cross-site-tall\";"
-    "</script>"sv;
-
-constexpr auto cross_site_tall_page = "<!DOCTYPE html>"
-    "<div style=\"height:10000px\"></div>"
-    "<script>addEventListener(\"message\", event => parent.postMessage(event.data + \"|\" + scrollY, \"*\"));</script>"sv;
-
-// Two links side by side over a field, so their hints are s, a and d, in that order.
-constexpr auto hints_page = "<!DOCTYPE html>"
-    "<a id=\"first\" href=\"/plain\" style=\"position:absolute;left:10px;top:10px\">first</a>"
-    "<a id=\"second\" href=\"/autofocus\" style=\"position:absolute;left:200px;top:10px\">second</a>"
-    "<input id=\"field\" style=\"position:absolute;left:10px;top:200px;width:200px\">"sv;
-
-// A link that opens in a new tab, alone, so its hint is s.
-constexpr auto blank_hint_page = "<!DOCTYPE html>"
-    "<a href=\"/autofocus\" target=\"_blank\" style=\"position:absolute;left:10px;top:10px\">blank</a>"sv;
-
-// A page that can make itself fullscreen, and reports when it has entered and left fullscreen.
-constexpr auto fullscreen_page = VIM_KEY_GATE_PAGE("")
-    "<script>"
-    "function enter_fullscreen() {"
-    "    internals.grantTransientActivation();"
-    "    document.documentElement.requestFullscreen().then(() => { document.title = \"fullscreen\"; });"
-    "}"
-    "document.addEventListener(\"fullscreenchange\", () => {"
-    "    if (!document.fullscreenElement)"
-    "        document.title = \"left fullscreen\";"
-    "});"
     "</script>"sv;
 
 #undef VIM_KEY_GATE_TALL_PAGE
@@ -148,7 +95,7 @@ public:
     TestFixture(StringView name, Vim vim)
         : m_environment(name)
         , m_application(MUST(m_environment.create_application()))
-        , m_server([](StringView path) { return Test::PageResponse { .body = path == "/autofocus"sv ? autofocus_page : path == "/tall"sv ? tall_page : path == "/tall-autofocus"sv ? tall_autofocus_page : plain_page, .hold = path == "/held"sv }; })
+        , m_server([](StringView path) { return Test::PageResponse { .body = path == "/autofocus"sv ? autofocus_page : path == "/tall"sv ? tall_page : path == "/tall-autofocus"sv ? tall_autofocus_page : path == "/tall-frame"sv ? tall_frame_page : plain_page, .hold = path == "/held"sv }; })
     {
         WebView::Application::settings().set_vim_keybindings_enabled(vim == Vim::On);
 
@@ -187,13 +134,14 @@ public:
         return MUST(m_title.substring_from_byte_offset(prefix.bytes().size()));
     }
 
-    // How far the page has scrolled, once the scroll starts past the given offset and then comes to rest.
-    i32 settled_scroll_y(i32 past)
+    // How far the page, or what the probe function reports on, has scrolled, once the scroll starts past the given
+    // offset and then comes to rest.
+    i32 settled_scroll_y(i32 past, StringView probe_function = "probe_scroll"sv)
     {
-        auto previous = scroll_y();
+        auto previous = scroll_y(probe_function);
         for (auto attempt = 0; attempt < 120; ++attempt) {
             pause(AK::Duration::from_milliseconds(250));
-            auto current = scroll_y();
+            auto current = scroll_y(probe_function);
             if (current > past && current == previous)
                 return current;
             previous = current;
@@ -202,17 +150,17 @@ public:
         VERIFY_NOT_REACHED();
     }
 
-private:
-    i32 scroll_y()
+    i32 scroll_y(StringView probe_function = "probe_scroll"sv)
     {
         auto n = ++m_probes;
-        m_view->run_javascript(MUST(String::formatted("probe_scroll({})", n)));
+        m_view->run_javascript(MUST(String::formatted("{}({})", probe_function, n)));
         auto prefix = MUST(String::formatted("{}|", n));
         spin_until("the scroll probe"sv, [&] { return m_title.starts_with_bytes(prefix.bytes_as_string_view()); });
         // NB: A scroll offset is fractional while a smooth scroll runs.
         return static_cast<i32>(m_title.bytes_as_string_view().substring_view(prefix.bytes().size()).to_number<double>().value());
     }
 
+private:
     static void pause(AK::Duration duration)
     {
         IGNORE_USE_IN_ESCAPING_LAMBDA bool elapsed = false;
@@ -562,5 +510,21 @@ TEST_CASE(count_5j_scrolls_further_than_j)
     press_key(view, Web::UIEvents::KeyCode::Key_J, 'j');
     auto after_5j = fixture.settled_scroll_y(after_j);
     EXPECT(after_5j - after_j > after_j);
+    expect_probe(fixture, "|"sv);
+}
+
+// The compositor scrolls for vim keys in the top-level document only, so a focused frame is scrolled where it's hosted.
+TEST_CASE(j_scrolls_focused_same_process_iframe)
+{
+    TestFixture fixture { "TestVimKeyGateScrollFrame"sv, TestFixture::Vim::On };
+    auto& view = fixture.view();
+    fixture.load("/tall-frame"sv);
+    fixture.wait_for_title("frame focused"sv);
+    EXPECT(view.vim_mode() == WebView::VimMode::Normal);
+
+    press_key(view, Web::UIEvents::KeyCode::Key_J, 'j');
+    EXPECT(fixture.settled_scroll_y(0, "probe_frame_scroll"sv) > 0);
+    EXPECT_EQ(fixture.scroll_y(), 0);
+    EXPECT(view.vim_mode() == WebView::VimMode::Normal);
     expect_probe(fixture, "|"sv);
 }
