@@ -15,6 +15,13 @@
 <div id="scroller" class="at" style="left: 300px; top: 210px; width: 100px; height: 50px; overflow: auto">
     <div style="height: 200px">Content</div>
 </div>
+<iframe id="frame" class="at" style="left: 300px; top: 280px; width: 200px; height: 100px" srcdoc="
+    <body style='height: 1000px'>
+        <button id='inner' style='position: absolute; left: 10px; top: 10px'>Inner</button>
+        <div id='innerScroller' style='position: absolute; left: 10px; top: 40px; width: 100px; height: 40px; overflow: auto'>
+            <div style='height: 200px'>Content</div>
+        </div>
+    </body>"></iframe>
 <a id="far" class="at" href="#far" style="left: 300px; top: 1500px">Far</a>
 <button id="hidden" class="at" style="left: 500px; top: 10px; visibility: hidden">Hidden</button>
 <a id="covered" class="at" href="#covered" style="left: 500px; top: 50px">Covered</a>
@@ -27,7 +34,7 @@
     }
 
     asyncTest(done => {
-        requestAnimationFrame(() => {
+        window.addEventListener("load", () => requestAnimationFrame(() => {
             const targets = JSON.parse(internals.vimHintTargets());
             targets.sort((a, b) => a.y - b.y || a.x - b.x);
             for (const target of targets)
@@ -36,6 +43,9 @@
             println(`scroll target: ${internals.vimKeyboardScrollTarget()}`);
             internals.activateVimHintTarget(indexOfTarget("div#scroller"), false);
             println(`scroll target after activating scroller: ${internals.vimKeyboardScrollTarget()}`);
+            document.getElementById("checkbox").focus();
+            println(`scroll target after focusing checkbox: ${internals.vimKeyboardScrollTarget()}`);
+            document.getElementById("checkbox").blur();
 
             internals.activateVimHintTarget(indexOfTarget("input#text"), false);
             println(`text input focused: ${document.activeElement === document.getElementById("text")}`);
@@ -44,6 +54,6 @@
             internals.activateVimHintTarget(indexOfTarget("button#button"), false);
             println(`scroll target after clicking button: ${internals.vimKeyboardScrollTarget()}`);
             done();
-        });
+        }));
     });
 </script>

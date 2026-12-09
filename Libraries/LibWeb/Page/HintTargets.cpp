@@ -19,7 +19,6 @@
 #include <LibWeb/HTML/HTMLTextAreaElement.h>
 #include <LibWeb/HTML/LocalNavigable.h>
 #include <LibWeb/HTML/NavigableContainer.h>
-#include <LibWeb/HTML/RemoteNavigable.h>
 #include <LibWeb/Layout/Node.h>
 #include <LibWeb/Page/EventHandler.h>
 #include <LibWeb/Page/HintTargets.h>
@@ -84,26 +83,21 @@ static bool is_clickable(DOM::Element const& element)
     return element.has_event_listener(HTML::EventNames::click);
 }
 
-static bool hosts_remote_content(DOM::Element const& element)
-{
-    auto const* container = as_if<HTML::NavigableContainer>(element);
-    if (!container)
-        return false;
-    auto content_navigable = container->content_navigable();
-    return content_navigable && is<HTML::RemoteNavigable>(*content_navigable);
-}
-
 static bool is_scrollable(DOM::Element const& element, Layout::Node const& layout_node)
 {
-    // Another process scrolls what it hosts, once the keys go to it.
-    if (hosts_remote_content(element))
-        return true;
+    // NB: Keys the browser keeps from the page scroll the boxes of the top-level document only, as every other
+    //     document is presented in a compositor context of its own. A box in one of those, or a frame that shows one,
+    //     would be a target that does nothing.
+    auto navigable = element.document().navigable();
+    if (!navigable || !navigable->is_top_level_traversable())
+        return false;
     return !layout_node.is_viewport() && Painting::could_be_scrolled_by_wheel_event(layout_node);
 }
 
 static Optional<WebView::HintTargetKind> hint_target_kind(DOM::Element const& element, Layout::Node const& layout_node)
 {
-    // Only the editing host of editable content is a target, not each element inside it.
+    // An editable element is a target if it is an editing host or a text control. Other elements inside an editing
+    // host are not editable targets, but may still be clickable or scrollable ones.
     if (HTML::is_text_editable(element) && (element.is_editing_host() || !element.is_editable()))
         return WebView::HintTargetKind::Editable;
     if (is_clickable(element))
@@ -204,15 +198,7 @@ void activate_hint_target(Page& page, UniqueNodeID node_id, bool open_in_new_tab
         HTML::run_focusing_steps(element.ptr(), nullptr, HTML::FocusTrigger::Key);
         return;
     case WebView::HintTargetKind::Scrollable: {
-        // The keys go to the process that hosts the content of a remote frame once the frame has focus.
-        if (hosts_remote_content(*element)) {
-            HTML::run_focusing_steps(element.ptr(), nullptr, HTML::FocusTrigger::Key);
-            return;
-        }
-        // FIXME: The keys scroll the boxes of the top-level document only, so a box in a nested one can't be picked.
         auto root = page.local_traversable();
-        if (&element->document() != root->active_document().ptr())
-            return;
         root->event_handler().set_hint_scroll_target(element.ptr());
         page.invalidate_compositor_keyboard_scroll_state();
         return;

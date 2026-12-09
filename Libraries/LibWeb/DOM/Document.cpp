@@ -220,6 +220,7 @@
 #include <LibWeb/Namespace.h>
 #include <LibWeb/NavigationTiming/PerformanceNavigationTiming.h>
 #include <LibWeb/Page/EventHandler.h>
+#include <LibWeb/Page/HintTargets.h>
 #include <LibWeb/Page/Page.h>
 #include <LibWeb/Page/RenderingStats.h>
 #include <LibWeb/Painting/BoxViews.h>
@@ -4454,6 +4455,8 @@ void Document::set_focused_area(GC::Ptr<Node> node, InvalidateFocusPseudoClasses
         return;
 
     page().invalidate_compositor_keyboard_scroll_state_for_document(*this);
+    // NB: A focus change in any document takes the scroll keys back from a box a vim hint picked.
+    clear_hint_scroll_target(page());
     if (auto navigable = this->navigable())
         navigable->event_handler().cancel_keyboard_activation();
     if (node)

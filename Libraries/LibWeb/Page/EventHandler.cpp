@@ -543,6 +543,12 @@ EventResult EventHandler::handle_mousedown(CSSPixelPoint visual_viewport_positio
     }
     auto pressed_on_chrome = chrome_widget || target->is_scrollbar || scrollbar_is_in_this_document;
 
+    // NB: A press picks what scroll keys scroll, also one that goes on to a nested navigable.
+    if (m_hint_scroll_target.ptr()) {
+        m_hint_scroll_target = nullptr;
+        document->page().invalidate_compositor_keyboard_scroll_state();
+    }
+
     auto press_goes_to_nested_navigable = !next_pointer_event_is_captured() && local_nested_navigable_at(*target_layout_node, node);
     if (!pressed_on_chrome && !scrollbar_dragged_by_compositor.has_value() && !press_goes_to_nested_navigable)
         m_navigable->page().stop_dimming_for_find_in_page();
@@ -598,10 +604,6 @@ EventResult EventHandler::handle_mousedown(CSSPixelPoint visual_viewport_positio
     if (m_last_mousedown_target.ptr().ptr() != node.ptr() && !document->focused_area())
         document->page().invalidate_compositor_keyboard_scroll_state_for_document(*document);
     m_last_mousedown_target = node;
-    if (m_hint_scroll_target.ptr()) {
-        m_hint_scroll_target = nullptr;
-        document->page().invalidate_compositor_keyboard_scroll_state();
-    }
 
     auto coordinates = compute_mouse_event_coordinates(visual_viewport_position, viewport_position, *layout_node);
     auto dispatched_pointer_down = dispatch_a_pointer_event_for_a_device_that_supports_hover(read, PointerEventType::PointerDown, *node, chrome_widget, coordinates, screen_position, {}, button, buttons, modifiers, click_count);
@@ -1984,10 +1986,13 @@ GC::Ptr<DOM::Node> EventHandler::scroll_target_for_key_input() const
     auto document = m_navigable->active_document();
     if (!document)
         return nullptr;
-    // A node a vim hint picked stays the target until a press picks another, or its document goes away.
-    auto hint_scroll_target = m_hint_scroll_target.ptr();
-    if (hint_scroll_target && hint_scroll_target->is_connected() && &hint_scroll_target->document() == document.ptr())
-        return hint_scroll_target;
+    // A node a vim hint picked stays the target until a press or a focus change picks another. Once it leaves the
+    // document, or the document stops being shown, it is let go of, so that coming back doesn't make it one again.
+    if (auto hint_scroll_target = m_hint_scroll_target.ptr()) {
+        if (hint_scroll_target->is_connected() && &hint_scroll_target->document() == document.ptr())
+            return hint_scroll_target;
+        m_hint_scroll_target = nullptr;
+    }
     if (auto focused_area = document->focused_area())
         return focused_area;
     // Clicking a non-focusable scroll container still makes it the target of subsequent scroll keys.
