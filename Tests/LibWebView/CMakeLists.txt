@@ -125,6 +125,7 @@ set(TEST_SOURCES
     TestTabIndicators.cpp
     TestTabPerformanceStats.cpp
     TestVimController.cpp
+    TestVimHintLabels.cpp
     TestVimKeybindingsSettings.cpp
     TestWebDriverBiDiNetwork.cpp
     TestWebViewURL.cpp

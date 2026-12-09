@@ -78,6 +78,12 @@ constexpr auto tall_frame_page = VIM_KEY_GATE_PAGE("")
     "frame.addEventListener(\"load\", () => { frame.focus(); document.title = \"frame focused\"; });"
     "</script>"sv;
 
+// Two links side by side over a field, so their hints are s, a and d, in that order.
+constexpr auto hints_page = "<!DOCTYPE html>"
+    "<a id=\"first\" href=\"/plain\" style=\"position:absolute;left:10px;top:10px\">first</a>"
+    "<a id=\"second\" href=\"/autofocus\" style=\"position:absolute;left:200px;top:10px\">second</a>"
+    "<input id=\"field\" style=\"position:absolute;left:10px;top:200px;width:200px\">"sv;
+
 #undef VIM_KEY_GATE_TALL_PAGE
 #undef VIM_KEY_GATE_PAGE
 
@@ -102,7 +108,7 @@ public:
     TestFixture(StringView name, Vim vim)
         : m_environment(name)
         , m_application(MUST(m_environment.create_application()))
-        , m_server([](StringView path) { return Test::PageResponse { .body = path == "/autofocus"sv ? autofocus_page : path == "/tall"sv ? tall_page : path == "/tall-autofocus"sv ? tall_autofocus_page : path == "/tall-frame"sv ? tall_frame_page : plain_page, .hold = path == "/held"sv }; })
+        , m_server([](StringView path) { return Test::PageResponse { .body = path == "/autofocus"sv ? autofocus_page : path == "/tall"sv ? tall_page : path == "/tall-autofocus"sv ? tall_autofocus_page : path == "/tall-frame"sv ? tall_frame_page : path == "/hints"sv ? hints_page : plain_page, .hold = path == "/held"sv }; })
     {
         WebView::Application::settings().set_vim_keybindings_enabled(vim == Vim::On);
 
@@ -232,6 +238,41 @@ void click_field(WebView::ViewImplementation& view)
 void wait_for_mode(WebView::ViewImplementation& view, WebView::VimMode mode)
 {
     spin_until("the vim mode change"sv, [&] { return view.vim_mode() == mode; });
+}
+
+// Records each set of hints the view shows, where no labels hide them.
+struct HintRecorder {
+    explicit HintRecorder(WebView::ViewImplementation& view)
+    {
+        view.on_vim_hints_change = [this](Vector<WebView::VimHintLabel> const& labels, String const&) {
+            updates.append({});
+            for (auto const& label : labels)
+                updates.last().append(label.label);
+        };
+    }
+
+    bool showing() const { return !updates.is_empty() && !updates.last().is_empty(); }
+
+    Vector<Vector<String>> updates;
+};
+
+void start_hints(WebView::ViewImplementation& view, HintRecorder& hints, bool open_in_new_tab = false)
+{
+    if (open_in_new_tab) {
+        send_key(view, Web::KeyEvent::Type::KeyDown, Web::UIEvents::KeyCode::Key_F, 'F', false, Web::UIEvents::KeyModifier::Mod_Shift);
+        send_key(view, Web::KeyEvent::Type::KeyUp, Web::UIEvents::KeyCode::Key_F, 'F', false, Web::UIEvents::KeyModifier::Mod_Shift);
+    } else {
+        press_key(view, Web::UIEvents::KeyCode::Key_F, 'f');
+    }
+    EXPECT(view.vim_mode() == WebView::VimMode::Hint);
+    spin_until("the hints"sv, [&] { return hints.showing(); });
+    EXPECT_EQ(hints.updates.last(), (Vector<String> { "s"_string, "a"_string, "d"_string }));
+}
+
+void type_hint(WebView::ViewImplementation& view, StringView label)
+{
+    for (auto character : label)
+        press_key(view, static_cast<Web::UIEvents::KeyCode>(Web::UIEvents::KeyCode::Key_A + (character - 'a')), character);
 }
 
 void expect_probe(TestFixture& fixture, StringView expected)
@@ -552,4 +593,89 @@ TEST_CASE(j_scrolls_picked_scroller_while_frame_is_focused)
     EXPECT_EQ(fixture.scroll_y("probe_frame_scroll"sv), 0);
     EXPECT_EQ(fixture.scroll_y(), 0);
     EXPECT(view.vim_mode() == WebView::VimMode::Normal);
+}
+
+TEST_CASE(f_then_label_follows_link)
+{
+    TestFixture fixture { "TestVimKeyGateHintFollow"sv, TestFixture::Vim::On };
+    auto& view = fixture.view();
+    fixture.load("/hints"sv);
+    HintRecorder hints { view };
+
+    start_hints(view, hints);
+    type_hint(view, "s"sv);
+    EXPECT(view.vim_mode() == WebView::VimMode::Normal);
+    EXPECT(!hints.showing());
+    spin_until("the link's load"sv, [&] { return view.url() == fixture.url("/plain"sv); });
+}
+
+TEST_CASE(f_on_input_enters_insert)
+{
+    TestFixture fixture { "TestVimKeyGateHintInput"sv, TestFixture::Vim::On };
+    auto& view = fixture.view();
+    fixture.load("/hints"sv);
+    HintRecorder hints { view };
+
+    // Picking a field focuses it as the user would, so its keys go to the page.
+    start_hints(view, hints);
+    type_hint(view, "d"sv);
+    wait_for_mode(view, WebView::VimMode::Insert);
+    EXPECT(!hints.showing());
+    EXPECT_EQ(view.url(), fixture.url("/hints"sv));
+}
+
+TEST_CASE(F_opens_background_tab)
+{
+    TestFixture fixture { "TestVimKeyGateHintNewTab"sv, TestFixture::Vim::On };
+    auto& view = fixture.view();
+    fixture.load("/hints"sv);
+    HintRecorder hints { view };
+
+    Vector<Web::HTML::ActivateTab> opened;
+    auto open_web_view = move(view.on_new_web_view);
+    view.on_new_web_view = [&](auto activate_tab, auto web_view_hints, WebView::CanonicalTraversable& traversable) {
+        opened.append(activate_tab);
+        return open_web_view(activate_tab, web_view_hints, traversable);
+    };
+
+    start_hints(view, hints, true);
+    type_hint(view, "a"sv);
+    spin_until("the new tab"sv, [&] { return !opened.is_empty(); });
+    EXPECT(opened.first() == Web::HTML::ActivateTab::No);
+    EXPECT_EQ(view.url(), fixture.url("/hints"sv));
+    EXPECT(view.vim_mode() == WebView::VimMode::Normal);
+}
+
+TEST_CASE(escape_cancels_hints_and_hides_labels)
+{
+    TestFixture fixture { "TestVimKeyGateHintEscape"sv, TestFixture::Vim::On };
+    auto& view = fixture.view();
+    fixture.load("/hints"sv);
+    HintRecorder hints { view };
+
+    start_hints(view, hints);
+    press_escape(view);
+    EXPECT(view.vim_mode() == WebView::VimMode::Normal);
+    EXPECT(!hints.showing());
+    EXPECT_EQ(hints.updates.size(), 2u);
+}
+
+TEST_CASE(wheel_cancels_hints)
+{
+    TestFixture fixture { "TestVimKeyGateHintWheel"sv, TestFixture::Vim::On };
+    auto& view = fixture.view();
+    fixture.load("/hints"sv);
+    HintRecorder hints { view };
+
+    start_hints(view, hints);
+    Web::DevicePixelPoint position { 400, 300 };
+    view.enqueue_input_event(Web::MouseEvent {
+        .type = Web::MouseEvent::Type::MouseWheel,
+        .position = position,
+        .screen_position = position,
+        .wheel_delta_y = 100,
+        .browser_data = nullptr,
+    });
+    EXPECT(view.vim_mode() == WebView::VimMode::Normal);
+    EXPECT(!hints.showing());
 }

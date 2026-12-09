@@ -19,3 +19,10 @@ struct WebView::HintTarget {
     Web::DevicePixelRect rect;
     bool is_link;
 }
+
+[ExistingCpp]
+struct WebView::VimHintLabel {
+    String label;
+    WebView::HintTargetKind kind;
+    Web::DevicePixelRect rect;
+}

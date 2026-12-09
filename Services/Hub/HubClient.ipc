@@ -22,6 +22,7 @@
 #include <LibWebCommon/Page/TextReplacement.h>
 #include <LibWebCommon/Page/WritingSuggestion.h>
 #include <LibWebCommon/WebView/DictionaryLookup.h>
+#include <LibWebCommon/WebView/HintTarget.h>
 #include <LibWebCommon/HTML/FileFilter.h>
 #include <LibWebCommon/HTML/SelectItem.h>
 #include <LibWebView/AccessibilityTreeManager.h>
@@ -389,6 +390,7 @@ endpoint HubClient
     view_input_method_state_change(u64 view_id) =|
     view_enter_tooltip_area(u64 view_id, ByteString tooltip) =|
     view_leave_tooltip_area(u64 view_id) =|
+    view_vim_hints_changed(u64 view_id, Vector<WebView::VimHintLabel> labels, String typed_prefix) =|
     view_content_blocking_change(u64 view_id, WebView::ContentBlockingSnapshot snapshot) =|
     view_request_alert(u64 view_id, Utf16String message) =|
     view_request_confirm(u64 view_id, Utf16String message) =|

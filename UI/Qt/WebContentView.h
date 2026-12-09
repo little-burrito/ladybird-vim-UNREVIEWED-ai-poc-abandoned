@@ -86,6 +86,7 @@ class CrashReportReviewWidget;
 class PageOverlay;
 class ScreenshotViewer;
 class SelectDropdown;
+class VimHintOverlay;
 
 struct WebCompatReportCapture {
     WebView::WebCompatReport::Page page;
@@ -215,6 +216,7 @@ private:
     virtual void update_zoom() override;
     virtual void did_open_view() override;
     virtual void did_accept_presented_backing_store(i32, Gfx::IntRect) override;
+    virtual void vim_hints_changed(Vector<WebView::VimHintLabel> const&, String const& typed_prefix) override;
 
     Web::DevicePixelSize viewport_size() const;
 
@@ -347,6 +349,8 @@ private:
     };
     Vector<FloatingSurface> m_floating_surfaces;
     bool m_suggestions_over_page { false };
+    // NB: Made once vim hints first show, so a view without them has none.
+    VimHintOverlay* m_vim_hint_overlay { nullptr };
     PageOverlay* m_web_compat_report_overlay { nullptr };
 
     bool handle_native_gesture_event(QNativeGestureEvent const&);

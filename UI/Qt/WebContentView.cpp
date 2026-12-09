@@ -55,6 +55,7 @@
 #include <UI/Qt/StringUtils.h>
 #include <UI/Qt/SystemAppearance.h>
 #include <UI/Qt/Theme.h>
+#include <UI/Qt/VimHintOverlay.h>
 #include <UI/Qt/WaylandPointerLock.h>
 #include <UI/Qt/WebContentView.h>
 #include <UI/Qt/WheelInput.h>
@@ -2073,6 +2074,8 @@ void WebContentView::resizeEvent(QResizeEvent* event)
         if (overlay)
             overlay->setGeometry(rect());
     }
+    if (m_vim_hint_overlay)
+        m_vim_hint_overlay->setGeometry(rect());
 
 #ifdef LADYBIRD_QT_USE_VULKAN_WINDOW
     update_vulkan_window_geometry();
@@ -2169,6 +2172,18 @@ void WebContentView::set_bookmarks_bar_overlay_height([[maybe_unused]] int heigh
     update_vulkan_window_mask();
     schedule_repaint();
 #endif
+}
+
+void WebContentView::vim_hints_changed(Vector<WebView::VimHintLabel> const& labels, String const& typed_prefix)
+{
+    if (!m_vim_hint_overlay) {
+        if (labels.is_empty())
+            return;
+        // NB: The overlay floats over the page as the find bar does, not as an overlay, which would hide the page.
+        m_vim_hint_overlay = new VimHintOverlay(*this);
+        add_floating_surface(*m_vim_hint_overlay);
+    }
+    m_vim_hint_overlay->set_hints(labels, typed_prefix);
 }
 
 void WebContentView::did_open_view()

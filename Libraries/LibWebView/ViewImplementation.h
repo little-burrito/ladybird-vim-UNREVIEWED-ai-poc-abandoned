@@ -68,6 +68,7 @@
 #include <LibWebCommon/WebView/DOMNodeProperties.h>
 #include <LibWebCommon/WebView/Debugger.h>
 #include <LibWebCommon/WebView/DictionaryLookup.h>
+#include <LibWebCommon/WebView/HintTarget.h>
 #include <LibWebCommon/WebView/PageInfo.h>
 #include <LibWebCommon/WebView/StorageSetResult.h>
 #include <LibWebCommon/WebView/ZoomLevel.h>
@@ -742,6 +743,8 @@ public:
     Function<void()> on_input_method_state_change;
     Function<void(ByteString const&)> on_enter_tooltip_area;
     Function<void()> on_leave_tooltip_area;
+    // The vim hints to draw over the page, which only show those starting with the typed prefix. None hides them.
+    Function<void(Vector<VimHintLabel> const&, String const& typed_prefix)> on_vim_hints_change;
     Function<void(ContentBlockingSnapshot const&)> on_content_blocking_change;
     Function<void(Utf16String const& message)> on_request_alert;
     Function<void(String const& source, Function<void(bool)> on_complete)> on_request_before_unload;
@@ -875,6 +878,7 @@ public:
 
     // Carries out a command of the vim keybindings.
     virtual void did_execute_vim_command(VimCommand const&);
+    void did_collect_vim_hint_targets(Badge<WebContentPage>, WebContentPage& collecting_page, u64 request_id, Vector<HintTarget> targets);
 
     // Something the UI shows about this view may have changed, like whether it can undo or show its source.
     virtual void did_change_state() { }
@@ -1372,6 +1376,19 @@ protected:
     // Tells the pages whether the view is in vim normal mode, once that changes.
     void update_vim_normal_mode_of_pages();
     bool m_pages_know_vim_normal_mode_is_active { false };
+
+    void show_vim_hints();
+    void end_vim_hints();
+    void forget_vim_hint_targets();
+    // The page asked for hint targets, by the ID of its request. A reply to any other request comes too late.
+    HashMap<u64, NonnullRefPtr<WebContentPage>> m_pending_vim_hint_requests;
+    u64 m_next_vim_hint_request_id { 1 };
+    // The targets of the shown hints, top-left first, the labels they got, and the page that collected them.
+    RefPtr<WebContentPage> m_vim_hint_page;
+    Vector<HintTarget> m_vim_hint_targets;
+    Vector<String> m_vim_hint_labels;
+    String m_vim_hint_typed_prefix;
+    bool m_vim_hints_shown { false };
 
     // https://w3c.github.io/pointerlock/
     // NB: The tab has one locked pointer, which the page of one of its documents holds. The view alone decides who holds

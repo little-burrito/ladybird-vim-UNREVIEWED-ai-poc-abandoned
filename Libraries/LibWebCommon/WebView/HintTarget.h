@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <AK/String.h>
 #include <AK/Types.h>
 #include <LibWebCommon/Export.h>
 #include <LibWebCommon/Forward.h>
@@ -25,6 +26,13 @@ struct WEBCOMMON_API HintTarget {
     HintTargetKind kind { HintTargetKind::Clickable };
     Web::DevicePixelRect rect;
     bool is_link { false };
+};
+
+// A hint that the UI draws over the page: the label to type, and where the target shows.
+struct WEBCOMMON_API VimHintLabel {
+    String label;
+    HintTargetKind kind { HintTargetKind::Clickable };
+    Web::DevicePixelRect rect;
 };
 
 }

@@ -909,6 +909,10 @@ void RemoteView::set_state(Hub::ViewState state)
     auto previous_state = exchange(m_state, move(state));
     if (m_translate_action && m_state.is_translated != previous_state.is_translated)
         update_translation_icon();
+    // NB: Hint mode can end without a command that cancels the hints, such as when the user focuses a field, so the hints
+    //     hide once it ends, and not only once the Hub sends none.
+    if (previous_state.vim_mode == WebView::VimMode::Hint && m_state.vim_mode != WebView::VimMode::Hint)
+        vim_hints_changed({}, {});
     update_view_actions();
     if (on_state_change)
         on_state_change(previous_state);

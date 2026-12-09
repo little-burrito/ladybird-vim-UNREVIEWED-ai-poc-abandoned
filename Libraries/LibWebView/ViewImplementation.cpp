@@ -10,6 +10,7 @@
 #include <AK/Error.h>
 #include <AK/NeverDestroyed.h>
 #include <AK/NumericLimits.h>
+#include <AK/QuickSort.h>
 #include <AK/Random.h>
 #include <AK/ScopeGuard.h>
 #include <AK/String.h>
@@ -45,6 +46,7 @@
 #include <LibWebView/URL.h>
 #include <LibWebView/UserAgent.h>
 #include <LibWebView/ViewImplementation.h>
+#include <LibWebView/VimHintLabels.h>
 #include <LibWebView/WebContentClient.h>
 #include <LibWebView/WebDriverBiDi.h>
 #include <math.h>
@@ -148,7 +150,10 @@ ViewImplementation::ViewImplementation(IsPrivate is_private)
             on_tab_indicator_change(indicator, visible);
     };
 
-    m_vim_controller->on_mode_change = [this](VimMode) {
+    m_vim_controller->on_mode_change = [this](VimMode mode) {
+        // NB: Hint mode can end without a command to cancel the hints, such as when a load starts.
+        if (mode != VimMode::Hint)
+            end_vim_hints();
         update_vim_normal_mode_of_pages();
         did_change_state();
     };
@@ -1646,6 +1651,10 @@ void ViewImplementation::enqueue_input_event(Web::InputEvent event)
         if (disposition != VimKeyDisposition::PassToPage)
             return;
     }
+
+    // Scrolling moves the targets away from their hints.
+    if (mouse_event && mouse_event->type == Web::MouseEvent::Type::MouseWheel && m_vim_controller->mode() == VimMode::Hint)
+        m_vim_controller->reset();
 
     if (key_event && key_event->type == Web::KeyEvent::Type::KeyDown)
         allow_text_replacement_request_for(key_event->key == Web::UIEvents::KeyCode::Key_Return ? '\n' : key_event->code_point);
@@ -3879,14 +3888,94 @@ void ViewImplementation::did_execute_vim_command(VimCommand const& command)
     case VimCommand::Type::ScrollUp:
         perform_vim_scroll(command.type == VimCommand::Type::ScrollDown ? Web::UIEvents::KeyCode::Key_Down : Web::UIEvents::KeyCode::Key_Up, command.count);
         break;
-    // FIXME: Carry out hints once WebContent can do them for us.
-    case VimCommand::Type::StartHints:
-    case VimCommand::Type::ActivateHint:
-    case VimCommand::Type::CancelHints:
-    case VimCommand::Type::UpdateHintFilter:
-    case VimCommand::Type::ClearScrollTarget:
+    case VimCommand::Type::StartHints: {
+        // NB: The top-level page collects the targets of every document it hosts.
+        m_pending_vim_hint_requests.clear();
+        forget_vim_hint_targets();
+        auto request_id = m_next_vim_hint_request_id++;
+        m_pending_vim_hint_requests.set(request_id, page());
+        page().async_collect_hint_targets(request_id);
         break;
     }
+    case VimCommand::Type::UpdateHintFilter:
+        m_vim_hint_typed_prefix = command.hint_label;
+        show_vim_hints();
+        break;
+    case VimCommand::Type::ActivateHint: {
+        // NB: The target is activated on the page that collected it, which knows its node.
+        auto index = m_vim_hint_labels.find_first_index(command.hint_label);
+        if (index.has_value() && m_vim_hint_page && m_vim_hint_page->is_open())
+            m_vim_hint_page->async_activate_hint_target(m_vim_hint_targets[*index].node_id, command.hint_action == VimHintAction::OpenInNewTab);
+        forget_vim_hint_targets();
+        break;
+    }
+    case VimCommand::Type::CancelHints:
+        // NB: Leaving hint mode has hidden the hints already.
+        forget_vim_hint_targets();
+        break;
+    case VimCommand::Type::ClearScrollTarget:
+        page().async_clear_hint_scroll_target();
+        break;
+    }
+}
+
+void ViewImplementation::did_collect_vim_hint_targets(Badge<WebContentPage>, WebContentPage& collecting_page, u64 request_id, Vector<HintTarget> targets)
+{
+    // NB: Leaving hint mode drops the requests, so a late reply finds none.
+    auto requested_page = m_pending_vim_hint_requests.take(request_id);
+    if (!requested_page.has_value() || requested_page->ptr() != &collecting_page)
+        return;
+
+    // Nothing to pick leaves hint mode at once, rather than leave the user to type a label that isn't there.
+    if (targets.is_empty()) {
+        m_vim_controller->reset();
+        return;
+    }
+
+    // Earlier targets get the shorter labels, from the top left.
+    quick_sort(targets, [](HintTarget const& a, HintTarget const& b) {
+        if (a.rect.y() != b.rect.y())
+            return a.rect.y() < b.rect.y();
+        return a.rect.x() < b.rect.x();
+    });
+    m_vim_hint_page = collecting_page;
+    m_vim_hint_targets = move(targets);
+    m_vim_hint_labels = generate_vim_hint_labels(m_vim_hint_targets.size());
+    m_vim_controller->set_hint_labels(m_vim_hint_labels);
+    show_vim_hints();
+}
+
+void ViewImplementation::show_vim_hints()
+{
+    Vector<VimHintLabel> labels;
+    for (size_t i = 0; i < m_vim_hint_targets.size(); ++i) {
+        if (!m_vim_hint_labels[i].starts_with_bytes(m_vim_hint_typed_prefix.bytes_as_string_view()))
+            continue;
+        auto const& target = m_vim_hint_targets[i];
+        labels.append({ .label = m_vim_hint_labels[i], .kind = target.kind, .rect = target.rect });
+    }
+    m_vim_hints_shown = true;
+    if (on_vim_hints_change)
+        on_vim_hints_change(labels, m_vim_hint_typed_prefix);
+}
+
+// Drops any request for hint targets, and hides the hints if they show.
+// NB: Hint mode ends before the command that picks a hint runs, so the targets stay until that command forgets them.
+void ViewImplementation::end_vim_hints()
+{
+    m_pending_vim_hint_requests.clear();
+    if (!exchange(m_vim_hints_shown, false))
+        return;
+    if (on_vim_hints_change)
+        on_vim_hints_change({}, {});
+}
+
+void ViewImplementation::forget_vim_hint_targets()
+{
+    m_vim_hint_page = nullptr;
+    m_vim_hint_targets.clear();
+    m_vim_hint_labels.clear();
+    m_vim_hint_typed_prefix = {};
 }
 
 void ViewImplementation::vim_keybindings_settings_changed()

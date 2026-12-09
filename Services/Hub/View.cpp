@@ -474,6 +474,11 @@ void View::forward_callbacks_to_ui(bool is_tab)
         }
     };
 
+    on_vim_hints_change = [this](auto const& labels, auto const& typed_prefix) {
+        if (auto* ui = ConnectionFromUI::the())
+            ui->async_view_vim_hints_changed(view_id(), labels, typed_prefix);
+    };
+
     on_content_blocking_change = [this](auto const&... arguments) {
         if (auto* ui = ConnectionFromUI::the()) {
             push_state_to_ui();
