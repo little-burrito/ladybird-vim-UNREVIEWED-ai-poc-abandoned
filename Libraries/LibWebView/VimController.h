@@ -89,10 +89,11 @@ private:
     // Hint mode.
     Vector<String> m_hint_labels;
     Vector<u32> m_hint_typed;
+    bool m_hint_labels_set { false };
     VimHintAction m_hint_action { VimHintAction::Activate };
 
     // Key codes whose keydown we swallowed, so the matching keyup is swallowed too.
-    HashTable<u32> m_swallowed_keys;
+    HashTable<u64> m_swallowed_keys;
 };
 
 }

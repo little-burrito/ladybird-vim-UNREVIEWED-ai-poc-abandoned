@@ -18,6 +18,7 @@ struct VimBinding {
     StringView sequence; // Code points typed, e.g. "j" or (later) "gg".
     VimCommand::Type type;
     VimHintAction hint_action { VimHintAction::Activate };
+    bool enters_insert { false }; // Internal: switches mode instead of producing a command.
 };
 
 constexpr auto s_bindings = to_array<VimBinding>({
@@ -25,7 +26,19 @@ constexpr auto s_bindings = to_array<VimBinding>({
     { "k"sv, VimCommand::Type::ScrollUp },
     { "f"sv, VimCommand::Type::StartHints, VimHintAction::Activate },
     { "F"sv, VimCommand::Type::StartHints, VimHintAction::OpenInNewTab },
+    { "i"sv, VimCommand::Type::StartHints, VimHintAction::Activate, true },
 });
+
+// Identifies a physical key so a keyup can be matched with its keydown. Unmapped keys (e.g. a, a-ring) arrive as
+// Key_Invalid, so fall back to the physical key and finally to the code point.
+u64 key_identity(Web::KeyEvent const& event)
+{
+    if (event.key != Web::UIEvents::KeyCode::Key_Invalid)
+        return static_cast<u64>(event.key);
+    if (event.physical_key != Web::UIEvents::KeyCode::Key_Invalid)
+        return (static_cast<u64>(1) << 32) | static_cast<u64>(event.physical_key);
+    return (static_cast<u64>(2) << 32) | event.code_point;
+}
 
 String code_points_to_string(Vector<u32> const& code_points)
 {
@@ -56,7 +69,7 @@ bool equals_code_points(StringView sequence, Vector<u32> const& code_points)
 
 VimKeyResult VimController::handle_key_event(Web::KeyEvent const& event)
 {
-    auto key = static_cast<u32>(event.key);
+    auto key = key_identity(event);
 
     if (event.type == Web::KeyEvent::Type::KeyUp) {
         if (m_swallowed_keys.remove(key))
@@ -119,6 +132,12 @@ VimKeyResult VimController::handle_normal_key_down(Web::KeyEvent const& event)
         if (!equals_code_points(binding.sequence, m_pending_sequence))
             continue;
 
+        if (binding.enters_insert) {
+            clear_pending();
+            set_mode(VimMode::Insert);
+            return result;
+        }
+
         VimCommand command { .type = binding.type, .count = max(m_count, 1u), .hint_action = binding.hint_action };
         clear_pending();
 
@@ -127,6 +146,7 @@ VimKeyResult VimController::handle_normal_key_down(Web::KeyEvent const& event)
             m_hint_action = command.hint_action;
             m_hint_typed.clear();
             m_hint_labels.clear();
+            m_hint_labels_set = false;
             set_mode(VimMode::Hint);
         }
         result.commands.append(move(command));
@@ -184,6 +204,10 @@ VimKeyResult VimController::handle_hint_key_down(Web::KeyEvent const& event)
     if (non_shift_modifiers != 0 || event.code_point == 0)
         return result;
 
+    // Labels arrive asynchronously after StartHints. Until then there is nothing to match against.
+    if (!m_hint_labels_set)
+        return result;
+
     auto candidate = m_hint_typed;
     candidate.append(event.code_point);
 
@@ -225,6 +249,7 @@ VimKeyResult VimController::handle_hint_key_down(Web::KeyEvent const& event)
 void VimController::set_hint_labels(Vector<String> labels)
 {
     m_hint_labels = move(labels);
+    m_hint_labels_set = true;
 }
 
 void VimController::did_focus_editable_by_user()

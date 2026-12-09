@@ -273,3 +273,37 @@ TEST_CASE(swedish_letters_are_plain_characters)
     EXPECT(result.commands.is_empty());
     EXPECT(controller.mode() == VimMode::Normal);
 }
+
+TEST_CASE(simultaneous_unmapped_keys_keyups_are_swallowed)
+{
+    VimController controller;
+    press(controller, KeyCode::Key_Invalid, 0xE5);
+    press(controller, KeyCode::Key_Invalid, 0xE4);
+    EXPECT(release(controller, KeyCode::Key_Invalid, 0xE5).disposition == VimKeyDisposition::Swallow);
+    EXPECT(release(controller, KeyCode::Key_Invalid, 0xE4).disposition == VimKeyDisposition::Swallow);
+}
+
+TEST_CASE(characters_before_hint_labels_arrive_are_ignored)
+{
+    VimController controller;
+    press(controller, KeyCode::Key_F, 'f');
+    auto early = press(controller, KeyCode::Key_S, 's');
+    EXPECT(early.disposition == VimKeyDisposition::Swallow);
+    EXPECT(early.commands.is_empty());
+    EXPECT(controller.mode() == VimMode::Hint);
+
+    controller.set_hint_labels(labels({ "sa"sv, "sd"sv }));
+    auto result = press(controller, KeyCode::Key_S, 's');
+    EXPECT_EQ(result.commands[0].hint_label, "s"sv);
+}
+
+TEST_CASE(empty_label_set_cancels_on_next_character)
+{
+    VimController controller;
+    press(controller, KeyCode::Key_F, 'f');
+    controller.set_hint_labels({});
+    auto result = press(controller, KeyCode::Key_S, 's');
+    EXPECT_EQ(result.commands.size(), 1u);
+    EXPECT(result.commands[0].type == VimCommand::Type::CancelHints);
+    EXPECT(controller.mode() == VimMode::Normal);
+}
